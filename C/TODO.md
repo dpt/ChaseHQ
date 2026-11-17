@@ -1,9 +1,5 @@
 # TODO
 
-- Docs: open questions flagged by the Tanenbaum explainer pass
-  - `translation-principles.md`: `switch`-like decrement sequences left as open
-    question
-
 - Finish zxgame branch work (just merging?)
 - Bug: 48K mode drum timing is off (lack of interrupts?). The end screen's
   copy of the engine (`es_playdrum_go`, bank 7) has the same gap

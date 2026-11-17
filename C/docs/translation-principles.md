@@ -64,9 +64,17 @@ always runs the loop body at least once; `do`/`while` preserves that and names
 the register explicitly. A `for` loop is idiomatic C but disguises the Z80
 structure.
 
-The Z80 sometimes uses a sequence of decrements and tests to do the job of a
-`switch` statement. Converting such a sequence is risky, so it may be better to
-leave it as it is. (Open question: the rule here has never been settled.)
+The Z80 sometimes uses a sequence of decrements and tests (`DEC C; JP Z,...`
+repeated) to do the job of a `switch` statement. **Convert such a ladder to a
+`switch`** when every rung only decrements and tests the same register, with no
+other work between rungs. Mark it `/* Conv: DEC/JP Z ladder converted to
+switch */`. Label each case with the register's value at the `switch` and a
+comment naming what it means; if decrements before the ladder shift the value,
+say so in the `Conv:` comment (see the dispatch in
+`draw_stretchy_object_common` and `draw_char`).
+
+Keep the ladder as an `if` chain when rungs do other work between tests, or
+when code after the ladder uses the decremented register value.
 
 ---
 
