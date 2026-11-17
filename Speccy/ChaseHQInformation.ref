@@ -26,6 +26,9 @@ it's a tough level.
 The Amstrad CPC version is by the same authors and was produced after this
 Spectrum version.
 
+<p>There's a BBC Micro port in progress, made from the Amstrad CPC version.
+<br><a href="https://github.com/waitingforvsync/chasehq-beeb">https://github.com/waitingforvsync/chasehq-beeb</a>
+
 [Info:RelatedGames:Related games]
 <b>WEC Le Mans</b> (Imagine, 1989) [Lamb/Mullins/Dunn/Harbison/Morrall]
 <br>Shares a composer and an artist with ZX Chase H.Q.
@@ -41,6 +44,9 @@ and Amiga versions of this game.
 <br>A later Amstrad game by John O'Brien very much like WEC Le Mans.
 <br><a href="https://www.mobygames.com/game/70894/burnin-rubber/">https://www.mobygames.com/game/70894/burnin-rubber/</a>
 
+[Info:Videos:Videos]
+<a href="https://www.youtube.com/watch?v=1pT6KOJFgMg">https://www.youtube.com/watch?v=1pT6KOJFgMg</a> (original artist Bill Harbison's video about the game)
+
 [Info:Research:Research]
 <a href="https://en.wikipedia.org/wiki/Chase_H.Q.">https://en.wikipedia.org/wiki/Chase_H.Q.</a>
 <br><a href="https://spectrumcomputing.co.uk/entry/903/ZX-Spectrum/Chase_HQ">https://spectrumcomputing.co.uk/entry/903/ZX-Spectrum/Chase_HQ</a>
@@ -48,6 +54,8 @@ and Amiga versions of this game.
 <br><a href="http://reassembler.blogspot.com/2012/06/interview-with-spectrum-legend-bill.html">http://reassembler.blogspot.com/2012/06/interview-with-spectrum-legend-bill.html</a>
 <br><a href="https://news.ycombinator.com/item?id=8850193">https://news.ycombinator.com/item?id=8850193</a> (discussion about the game loader)
 <br><a href="http://www.extentofthejam.com/pseudo/">http://www.extentofthejam.com/pseudo/</a> (Lou's Pseudo 3D page)
+<br><a href="https://colourclash.co.uk/spectrum-analyser/">https://colourclash.co.uk/spectrum-analyser/</a> (Spectrum Analyser interactive disassembler)
+<br><a href="https://youtu.be/ZcoFi4T4tsU">https://youtu.be/ZcoFi4T4tsU</a> (running the game in Spectrum Analyser to see how it builds its back buffer)
 
 [Info:VersionDifferences:48K/128K version differences]
 <ul>
@@ -57,4 +65,16 @@ and Amiga versions of this game.
 <li>128K has a Best Officers (high score) on attract screen and a high score entry screen</li>
 <li>128K retains the input device/define keys code (48K has to overwrite it for space reasons)</li>
 <li>48K has a beatbox music routine on the input selection screen</li>
+</ul>
+
+[Info:ArcadeDifferences:Differences from the arcade original]
+<p>The arcade game is Taito's 1988 coin-op, running on the Taito Z System. Arcade details below come from the <a href="https://en.wikipedia.org/wiki/Chase_H.Q.">Wikipedia</a> and <a href="https://www.arcade-museum.com/Videogame/chase-h-q">KLOV</a> entries.
+<ul>
+<li>Controls: the arcade cabinet has a steering wheel, an accelerator pedal, a two-position (low/high) gear lever and a turbo button. The Spectrum uses a joystick or redefinable keys, with fire toggling the gear and the space bar firing the turbo.</li>
+<li>Graphics: the arcade game draws full-colour scaled sprites. The Spectrum draws a monochrome playfield, coloured with a single attribute pair per stage, and approximates scaling by picking from several pre-drawn sizes of each object.</li>
+<li>Sound: the arcade game has stereo sound and plenty of speech. The 128K Spectrum plays AY music with a handful of sampled speech clips and effects. The 48K version has no speech.</li>
+<li>Time limits: the arcade allows 60, 65 or 70 seconds both to catch the criminal and to ram them off the road. The Spectrum allows 60 seconds for each.</li>
+<li>Characters: the arcade's player is officer Tony Gibson, with partner Raymond Broady. The Spectrum inlay keeps Nancy at Chase HQ but has her call the player "Algernon".</li>
+<li>Junctions: the arcade road splits in two and also has inbound merges, where a second road joins it. The Spectrum has the splits but no merges: once a split ends, the road just carries on as one.</li>
+<li>What carries over: five stages, a Porsche 928, a limited stock of turbo boosts, forks in the road, Nancy's radio briefing and the ram-until-it-stops capture.</li>
 </ul>

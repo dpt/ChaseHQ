@@ -17,6 +17,10 @@ The current disassembly output is
 
 See the [sister project README](../C/README.md) for the C rebuild of the game.
 
+For a different take, see
+[Chase H.Q. for the BBC Micro](https://github.com/waitingforvsync/chasehq-beeb),
+ported from the Amstrad CPC version.
+
 ## Why?
 
 To find out how it works!
