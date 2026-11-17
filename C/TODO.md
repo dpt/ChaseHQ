@@ -10,6 +10,7 @@
   sprite plotting about 10%, memmove 6%, `animate_hero_car` 5%
 
 - Implement RISC OS sound support.
+- Fix RISC OS lockups / livelocks.
 
 
 ## FOR WRITEUP / NOTES
