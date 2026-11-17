@@ -1498,6 +1498,11 @@ struct chqstate
     /* Playback rate of the current drum sample */
     u8        drum_speed;
 
+    /* Where a drum sample cut short by the frame interrupt resumes: the
+     * next sample byte and the bytes left (shadow HL' and D' on the Z80) */
+    u8       *drum_resume_ptr;
+    int       drum_resume_length;
+
     /* $EF5E: Drum 1 PCM sample
      *
      * playdrum_go's RLC (HL) rotates the bytes in place, so like

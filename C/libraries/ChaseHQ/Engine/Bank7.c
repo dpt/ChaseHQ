@@ -401,8 +401,8 @@ void show_end_screen(chqstate_t *state)
  * interrupt resume on the next frame.
  *
  * Conv: Z80 interrupt wiring has no equivalent in C; show_end_screen paces
- *       each frame with speccy->sleep and drum samples always play to
- *       completion (see es_playdrum_go). This function is a no-op in the C
+ *       each frame with speccy->sleep, and es_playdrum_go stands in
+ *       for the interrupt with a T-state budget. This function is a no-op in the C
  *       port, as is setup_interrupts. The I=$80 restore at $E064 is dropped
  *       for the same reason.
  */
@@ -2087,10 +2087,12 @@ pm_reset_pattern:
     state->bank7->es_music.extra_delay--;
   }
 
-  /* Conv: b7pm_start_drums/b7pm_wait_for_interrupt -- resuming a drum sample
-   * suspended by a real Z80 interrupt has no equivalent here; drum playback
-   * always runs to completion within one call.
-   */
+  /* $F8A4-$F8A7 b7pm_start_drums: resume a drum sample the last interrupt
+   * cut short, from the position es_playdrum_go banked in HL'/D'. */
+  if (state->bank7->es_music.drum_active == 1)
+    es_playdrum_go(state,
+                   state->bank7->es_music.drum_resume_length,
+                   state->bank7->es_music.drum_resume_ptr);
 }
 
 /**
@@ -2168,18 +2170,24 @@ static void es_play_noise(chqstate_t *state, int A_param)
  * Conv: the inter-OUT delay code is modelled as speccy->logtime so the host can
  *       reconstruct the bit timing.
  *
- * Conv: C has no mid-sample interrupts, so the early-return resume path never
- *       triggers and the sample always plays to completion in one call.
+ * Conv: the Z80 returns mid-sample once the 50Hz interrupt has fired, leaving
+ *       HL'/D' for es_play_music_48k to resume from next frame. The C port
+ *       has no interrupt, so it yields once it has spent a frame's worth of
+ *       T-states, saving position in drum_resume_ptr/drum_resume_length (see
+ *       Main.c's playdrum_go). ponytail: the budget is the whole frame; the
+ *       script and handler time in show_end_screen's loop is not deducted.
  */
 static void es_playdrum_go(chqstate_t *state, int D_length, u8 *HL_data)
 {
-  zxspectrum_t *speccy; /* game's ZX Spectrum facade (was N/A) */
-  int           carry;  /* carry flag used by RLC (carry) */
-  int           i;      /* inner loop counter: drum_speed ticks per sample byte (was B') */
-  int           bits;   /* speaker output level: port_MASK_EAR or 0 based on sample bit 7 (was A) */
+  zxspectrum_t *speccy;        /* game's ZX Spectrum facade (was N/A) */
+  int           carry;         /* carry flag used by RLC (carry) */
+  int           frame_tstates; /* T-states spent so far this call (was N/A) */
+  int           i;             /* inner loop counter: drum_speed ticks per sample byte (was B') */
+  int           bits;          /* speaker output level: port_MASK_EAR or 0 based on sample bit 7 (was A) */
 
-  speccy = state->speccy;
-  carry  = 0;
+  speccy        = state->speccy;
+  carry         = 0;
+  frame_tstates = 0;
   for (;;)
   {
     i = state->bank7->es_music.drum_speed;
@@ -2190,17 +2198,25 @@ static void es_playdrum_go(chqstate_t *state, int D_length, u8 *HL_data)
         bits = 0;
       speccy->out(speccy, port_BORDER_EAR_MIC, bits);
       RLC(*HL_data); /* rotate sample byte in place */
-      /* inter-bit cost 15+13+7+4+12+12 (bit-set path) */
-      speccy->logtime(speccy, 63);
+      /* inter-bit cost: 7+4+12+12+15+13 with JR NZ taken (bit set),
+       * 7+4+12+7+8+15+13 with RES 4,A (bit clear); out() bills the OUT's
+       * own 11 */
+      speccy->logtime(speccy, bits ? 63 : 66);
+      frame_tstates += (bits ? 63 : 66) + 11;
     }
     while (--i > 0);
     HL_data++;
     /* inter-byte cost 6+4+7+13+4+10+7, less the DJNZ not-taken saving */
     speccy->logtime(speccy, 46);
+    frame_tstates += 46;
     if (--D_length == 0)
       goto pd_end_of_sample;
+    if (frame_tstates >= END_SCREEN_TSTATES)
+      break; /* the interrupt flag is set */
   }
   // EXX unbank
+  state->bank7->es_music.drum_resume_ptr    = HL_data;
+  state->bank7->es_music.drum_resume_length = D_length;
   return;
 
 pd_end_of_sample:

@@ -111,6 +111,8 @@ struct chq_bank7_state
     u8        extra_delay;     // (SM) $F3A9
     u8        drum_active;     // (SM) $F3B6: drum playing flag
     u8        drum_speed;      // (SM): inner loop count per sample byte
+    u8       *drum_resume_ptr;    // next sample byte after an interrupt (was HL')
+    int       drum_resume_length; // sample bytes left after an interrupt (was D')
   } es_music;
 
   /* Mutable per-instance copies of es_drum_sample_2_template/es_drum_sample_1_template

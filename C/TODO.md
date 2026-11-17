@@ -1,7 +1,5 @@
 # TODO
 
-- Bug: 48K mode drum timing is off (lack of interrupts?). The end screen's
-  copy of the engine (`es_playdrum_go`, bank 7) has the same gap
 - Timing: Properly calibrate the game against the original (needs emulator T-state recording)
 - Graphics import/export still needs work
 - Explore Optimisations. Measured 2026-11-17: a full game frame
@@ -13,6 +11,8 @@
 
 - Implement RISC OS sound support.
 - RO build could disable libpng/libjpeg when using DPTLib.
+
+- 48k mode has leftover loading screen crap
 
 
 ## FOR WRITEUP / NOTES

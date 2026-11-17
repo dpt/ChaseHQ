@@ -10258,12 +10258,10 @@ static void play_fixed_sample_start(chqstate_t *state,
  *       after the music tick, it yields exactly as $F8E2's check would, saving
  *       position in sample_resume_ptr/sample_resume_rows (the shadow HL'/D'
  *       equivalent) for titlescr_music's tail to resume next call. Playing
- *       every sample to completion in a single call instead (as
- *       playdrum_go/es_playdrum_go still do for the 48K and bank 7 drum
- *       samples) starves the rest of titlescr_music -- the AY tick, and the
- *       drum dispatch stream itself -- of the frames a long sample should
- *       genuinely take, which is audible as increasingly late drum hits ("lazy
- *       drummer").
+ *       every sample to completion in a single call instead starves the
+ *       rest of titlescr_music -- the AY tick, and the drum dispatch stream
+ *       itself -- of the frames a long sample should genuinely take, which is
+ *       audible as increasingly late drum hits ("lazy drummer").
  *
  * Conv: the inter-OUT delay code is modelled as speccy->logtime so the host can
  *       reconstruct the bit timing -- same accounting as playdrum_go/
