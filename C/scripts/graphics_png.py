@@ -67,8 +67,8 @@ FACEHEIGHT = 40
 FACEATTRBYTES = 20  # 4 bytes/row * 5 rows
 NFACES = 3
 
-BACKDROP_GROUND_ROWS = 11  # Main.c:15775 -- bottom rows painted with ground_colour
-SKY_ATTR_EXPR = "attribute_BRIGHT_BLACK_OVER_CYAN"  # Main.c:16321
+BACKDROP_GROUND_ROWS = 11  # set_playfield_attrs()+28 -- bottom rows painted with ground_colour
+SKY_ATTR_EXPR = "attribute_BRIGHT_BLACK_OVER_CYAN"  # set_playfield_attrs()+22
 
 # ZX Spectrum ink/paper palette (normal, bright), indexed 0-7 by ATTR_*.
 NORMAL_PALETTE = [

@@ -79,7 +79,7 @@ and are rendered with it:
   ink/paper RGB per 8×8 cell.
 - Backdrops: tinted using each stage's `ground_colour` field for the bottom 11
   rows and a fixed sky colour (`attribute_BRIGHT_BLACK_OVER_CYAN`,
-  `Main.c:16321`) for the rest — an approximation of the real per-row sky
+  `set_playfield_attrs()+22`) for the rest — an approximation of the real per-row sky
   banding in `set_playfield_attrs`, not a pixel-exact match.
 
 Colour is export-only. `import` always reconstructs plain ink/paper bits from

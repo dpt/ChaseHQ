@@ -745,7 +745,7 @@ a matching store; no store means test a copy.
 closer" — had three independent causes in and around `draw_object_clipped`. Each
 fix was individually correct against the skool and individually insufficient.
 
-- **`prev_buf_row()`** (`Main.c:650`) applied the back-buffer marker
+- **`prev_buf_row()`** (`Main.c`) applied the back-buffer marker
   compensation (`backbuf += 0x1000`) whenever the row-group field wrapped. The
   skool (`$B759–$B769`) applies it only when the following `RRRC` subtraction
   does _not_ borrow (`JR C,$B71C` skips it). Fix: compute the subtraction first,

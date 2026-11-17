@@ -20,16 +20,20 @@ say so in plain British English rather than hide it.
 
 Use the short type names `s8`, `u16` and so on.
 
-Use `int` for local variables unless the value **relies on 8-bit wraparound**.
-Wraparound is a correctness requirement when:
+Ideally use `int` for local variables. Use a sized type (`u8`, `s8`, `u16` and
+so on) only when the value needs specific bounds or sign: it **relies on 8-bit
+wraparound**, or the Z80 treats it as signed. Wraparound is a correctness
+requirement when:
 
 - The Z80 branches on carry or overflow (`JP C`, `JP NC`, `JP M`, `JP P`) and
   the branch depends on the value wrapping.
 - The value is written to a Z80 byte-sized location (a state field, a table
   entry) that is later read as a byte.
 
-When wraparound is needed, apply `& 0xFF` explicitly at the wrap point rather
-than relying on `u8` truncation. This makes the wrapping visible to the reader.
+When wraparound is needed, either declare the local `u8` or apply `& 0xFF`
+explicitly at the wrap point. The explicit mask makes the wrapping visible to
+the reader. Much existing code uses `u8`/`s8` locals throughout; that is fine
+and need not be converted.
 
 Use `s8` (not `u8`) when the Z80 treats the byte as signed. See
 `translation-pitfalls.md` §1.

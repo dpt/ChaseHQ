@@ -1,9 +1,8 @@
 # TODO
 
 - Docs: open questions flagged by the Tanenbaum explainer pass
-  - `translation-principles.md`: "use `int` locals" conflicts with `u8`/`s8`
-    practice; `switch`-like decrement sequences left as open question
-  - Line-number refs in docs go stale; cite function names instead?
+  - `translation-principles.md`: `switch`-like decrement sequences left as open
+    question
 
 - Finish zxgame branch work (just merging?)
 - Bug: 48K mode drum timing is off (lack of interrupts?). The end screen's

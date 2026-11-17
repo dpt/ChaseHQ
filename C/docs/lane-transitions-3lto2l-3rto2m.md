@@ -46,7 +46,7 @@ stage data.
 
 ## Byte value design
 
-Verified directly against the source (`Main.c:17508-17846`), not just the
+Verified directly against the source (`draw_road_lanes_change()` in `Main.c`), not just the
 `Stages.h` decode comment:
 
 - Bit 7 must be **0**. This is what makes `dr_read_lanes` render the road at
@@ -80,7 +80,7 @@ added:
 #define MAP_LANES_3RTO2M(D)             (D), (MAP_LANES_3RTO2M_VAL)
 ```
 
-## 2. `Main.c`: `draw_road_lanes_change` (~line 17508)
+## 2. `Main.c`: `draw_road_lanes_change()`
 
 **Geometry.** For both new shapes the fixed edge is the one already passed in
 (`H_left_hand_table_hi = offset + 0xE7`, the 2-lane endpoint's own left edge —
@@ -101,8 +101,8 @@ drive stage 2 to the section after the tunnel, where a 3L run of 40 narrows to a
 2L run of 38, and the taper renders correctly as it stands. Any branch that
 captures `0x3D` is therefore a regression, not a fix.
 
-**New branch.** Insert immediately after `(*IY_heightptr)--;` (line 17569),
-_before_ the existing `if (L_lane_flags & (1 << 5))` check (line 17572) — our
+**New branch.** Insert immediately after `(*IY_heightptr)--;` (`draw_road_lanes_change()+61`),
+_before_ the existing `if (L_lane_flags & (1 << 5))` check (`+64`) — our
 marker also has bit5 set, so it must be intercepted first or it would fall into
 the existing fixed-page override logic:
 
@@ -150,11 +150,11 @@ declaration from the top of the function. (The companion fix below adds one,
 label; it does **not** duplicate the ~40-line Bresenham fill.
 
 **New label.** Add `drlc_shared_tail:` immediately before the existing
-`HL_pos_delta = ...` line (currently line 17768), so the new branch's success
+`HL_pos_delta = ...` line (currently `draw_road_lanes_change()+260`), so the new branch's success
 path joins the function's existing tail (delta computation, Bresenham fill,
 steep-step fallback) unchanged.
 
-**Required companion fix — the `-256` correction.** At line 17777:
+**Required companion fix — the `-256` correction.** At `draw_road_lanes_change()+269`:
 
 ```c
 if ((*IX_lanesptr)[0] & (1 << 5))
@@ -162,7 +162,7 @@ if ((*IX_lanesptr)[0] & (1 << 5))
 ```
 
 This corrects `SP_output` by exactly one table page (each `xpos_road_*` table is
-a contiguous 256-byte/128-entry block — see `State.h:732-743`) for the cases
+a contiguous 256-byte/128-entry block — see `xpos` in `State.h`) for the cases
 that override `H` to a fixed proxy page (`0xEC`/`0xEB`) and then need to shift
 back to the real target page. Our new branch also sets bit5 (it was the only
 free bit), but never uses a proxy page — its `H` arithmetic already lands on the
@@ -184,7 +184,7 @@ if (L_lane_flags & (1 << 5)) {                 // existing override branch
   ...
 }
 ...
-if (H_is_override_page)                        // replaces the raw bit5 re-test at line 17777
+if (H_is_override_page)                        // replaces the raw bit5 re-test at +269
   SP_output -= 256;
 ```
 
@@ -198,7 +198,7 @@ wrong will be visually obvious (edge snaps or moves the wrong way) when driving
 through a stage that uses the new transition — check this during the build/run
 verification step below.
 
-## 3. `get_spawn_lanes` (~line 10515) — no change needed
+## 3. `get_spawn_lanes()` — no change needed
 
 Hand-verified for both new bytes: `get_spawn_lanes` only inspects bit 7 and bit
 1 of the lane byte. `0x3D` (bit7=0, bit1=0) yields the same `(min,max)` result
@@ -206,7 +206,7 @@ as steady `MAP_LANES_2L_VAL`; `0x3E` (bit7=0, bit1=1) yields the same result as
 steady `MAP_LANES_2M_VAL`. Both are exactly the results wanted for traffic
 spawning during these transitions.
 
-## 4. Test harness fix — `chq_test_draw_road_lanes_change` (`Main.c:22590`)
+## 4. Test harness fix — `chq_test_draw_road_lanes_change` (`Main.c`)
 
 This wrapper currently hardcodes `0xEC` for `H_left_hand_table_hi` regardless of
 `lane_flags`:

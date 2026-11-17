@@ -186,6 +186,9 @@ Per-stage road layouts, objects, and sprites are present for all six stages.
   omission, so this only shows up on GCC in CI
 - **Bitmap data**: write graphics bytes as `Pixels.h` pixel-art macros, never
   hex (see below)
+- **Code references in docs**: cite a function name plus an approximate line
+  delta from its first line, e.g. `draw_road_lanes_change()+260`, never a bare
+  `Main.c:NNNNN` line number — absolute line numbers go stale with every edit
 - **Formatting**: K&R style, 2-space indent, 80 columns, pointer aligned to name
   (`.clang-format`)
 - **C standard**: Target C89/C90. Avoid C99 constructs: no compound literals
