@@ -42,11 +42,13 @@ multiply a row index by a curvature value, so the game implements
 `scale_curvature_or_height()` (`$CDD6`) as a 3-iteration shift-and-add loop.
 Each iteration rotates the multiplier left and tests the bit that fell out. If
 the bit is set, the loop adds the multiplicand to the accumulator, then doubles
-the accumulator. After three iterations a final rounding step is applied.
+the accumulator. After three iterations `RRA` undoes the last doubling, then
+three `SRA A` and an `ADC A,$00` divide by 8 and round on the last bit shifted
+out.
 
 Only the top 3 bits of the multiplier are ever examined. That is enough because
-the perspective table index only ever uses those bits. The `#else` branch in the
-C port makes this explicit: `(((a & 0xE0) >> 5) * c) >> 2`.
+the perspective table index only ever uses those bits. The result is
+`((a & 0xE0) >> 5) * c / 8`, rounded.
 
 ## The helicopter uses a spring and a bob to fake complex movement
 

@@ -158,8 +158,9 @@ chq_create → chq_start (blocks via longjmp until quit signal) → chq_stop →
 
 Six per-stage data structs exist (`stage1`–`stage6`), each with its own
 `.c`/`.h` pair in `C/libraries/ChaseHQ/Data/`. `Stages.c` maps them into the
-`stages[]` array: index 1 = `stage1`, 2 = `stage2`, 3 = `stage3`, 4 = `stage4`,
-5 = `stage5`, 6 = `stage6`, 7 = end-sequence reload (falls back to `stage5`).
+`stages[]` array, which `load_stage` indexes as `stages[wanted - 1]`: index 0 =
+`stage1` … 4 = `stage5`, then `stage6` (test builds only), then a final
+`stage5` entry for the end-sequence reload.
 Per-stage road layouts, objects, and sprites are present for all six stages.
 `stage6` is a port-added test level: it is compiled in and mapped only when the
 `CHQ_ENABLE_TEST_STAGE` CMake option is ON (default OFF).

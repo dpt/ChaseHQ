@@ -272,8 +272,11 @@ mistranslation are common:
   `if (A + E <= 255) return; A += E;`.
 - `draw_overhead` (`$90D4–$90D5`, `ADD A,C; JR C`): `if ((s8)A >= 0)` skipped
   the span-width computation for sums in [128, 255].
-- `advance_hazard` (`$ADCD–$ADD1`): `C_dist` declared `int`, so
-  `if (C_dist < IXhazard->distance)` was always false. Fix: `if (C_dist > 255)`.
+- `advance_hazard` (`$ADCD–$ADD1`): `ADD A,C` sets carry when
+  `C + IX[1]` overflows, and `$ADDB JR NC` tests it. The C detected the carry
+  with the u8 wrap test `if (C_dist < IXhazard->distance)`, but `C_dist` was
+  declared `int`, so the sum never wrapped and the test was always false. Fix:
+  test the overflow directly, `if (C_dist > 255)`.
 
 **Rule:** For subtraction use a direct unsigned comparison (`if (L < E)`), never
 `(s8)` or `& 0x80`. For addition, add first and test the sum against 255 — in
@@ -459,7 +462,10 @@ computed landing offset, not from the loop variable's face value.
   entries, index 0 = `&stage1` (pregame), 1–5 = `&stage1`–`&stage5`, 6 =
   `&stage5` (end-sequence backstop). Whenever `load_stage` indexes
   `stages[wanted]`, confirm the maximum reachable `wanted`, including
-  end-of-game transitions.
+  end-of-game transitions. Since `315e0e4` the pregame entry is gone:
+  `load_stage` reads `stages[wanted - 1]`, so index 0 = `&stage1`, the last
+  entry is the `&stage5` end-sequence backstop and `&stage6` sits before it
+  only when `CHQ_ENABLE_TEST_STAGE` is on.
 - `car_jump_params` (`$B059`): the Z80 forms `HL = $B057 + 2A` — base minus 2,
   so 1-indexed A lands on pair A−1. The C used `(Adiff * 2) − 1`, always odd and
   misaligned into the second half of each pair, for `(Adiff − 1) * 2`. `Adiff`

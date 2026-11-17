@@ -72,7 +72,8 @@ A separate helper, used here only for the phase-1 seed value. The per-slot loop
 does its shift-multiply inline instead. The helper replicates the Z80's
 software multiply: three iterations of `RL E` / conditional `ADD A,C` /
 `ADD A,A` extract the top three bits of the multiplier and accumulate their
-contribution, followed by four rounding right shifts. Only the top three bits of
+contribution, followed by four right shifts: `RRA` undoes the final doubling
+and three `SRA A` divide by 8, with `ADC A,$00` rounding the result. Only the top three bits of
 the multiplier are examined. That is enough because callers always pass a
 multiple of `$20`.
 

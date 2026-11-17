@@ -160,9 +160,15 @@ call `SM_9244_callback`. Keeping these behind function pointers means the loop
 in `draw_stretchy_object_common()` does not need to know how a band is actually
 rendered — it just calls whichever callback the band's type selects.
 
-- **`SM_91CD_callback`** (fixed bands) leads to `plot_sprite()` or
-  `plot_sprite_flipped()`, which copy bitmap rows from source to back-buffer one
-  row at a time, working backwards through the buffer as they go. Masked bitmaps
+Both fields are set from the same argument on entry, so within one call they
+hold the same function: `draw_object_left_stretchy_entrypt()` when entered via
+`draw_stretchy_object_left()`, `draw_object_right_stretchy_entrypt()` via
+`draw_stretchy_object_right()`. What differs between the two band kinds is the
+depth, bitmap and height passed to it.
+
+- **`SM_91CD_callback`** (fixed bands) copies bitmap rows from source to
+  back-buffer one row at a time, working backwards through the buffer as it
+  goes. Masked bitmaps
   are combined with an AND mask; which of `data` or `shifted` is read is decided
   by `doc.shift_select`, based on the object's horizontal sub-byte position.
 
@@ -178,10 +184,13 @@ draw_stretchy_object_left()          [$916C]
 draw_stretchy_object_right()         [$9171]
    └─> draw_stretchy_object_common()  [$9174]
          ├─> SM_91CD_callback       (for STRETCHY_TYPE_FIXED entries)
-         │    └─> plot_sprite() / plot_masked_sprite()
-         │
          └─> SM_9244_callback       (for percentage-type entries)
-              └─> plot_sprite() [mode 2: column repeat]
+               = draw_object_left_stretchy_entrypt()
+                 or draw_object_right_stretchy_entrypt()
+                 └─> draw_object_{left,right}_width_entrypt()
+                       └─> draw_object_perspective_entrypt() /
+                           draw_object_clipped() (left only) /
+                           draw_object_common_flipped() (left only)
 ```
 
 The two pointers are self-modified fields in `chqstate_t`. On the Z80 the code
