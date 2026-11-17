@@ -33,10 +33,9 @@ _named_ constants rather than against the stage data. The same check against the
 data does hold for `0x3E`.
 
 Anything below that treats `0x3D` as a free slot applies to `0x3E` alone. In
-particular the new branch's mask `(L_lane_flags & 0xB0) == 0x30` matches `0x3D`
-as well as `0x3E`, so implementing it as written would **change how stage 2's
-existing section renders**. Narrow the test to `0x3E` unless that change is what
-you want.
+particular the bit-pattern test `(L_lane_flags & 0xB0) == 0x30` would match
+`0x3D` as well as `0x3E` and **change how stage 2's existing section renders**,
+so the new branch below compares against `MAP_LANES_3RTO2M_VAL` exactly.
 
 `3RTO2M` is genuinely new game content with no Z80 counterpart. Every other line
 in `draw_road_lanes_change` mirrors a specific disassembled Z80 instruction, so
@@ -108,13 +107,14 @@ marker also has bit5 set, so it must be intercepted first or it would fall into
 the existing fixed-page override logic:
 
 ```c
-      // New: {3LTO2L, 3RTO2M} — no Z80 counterpart. Mirror of {3LTO2M,
-      // 3RTO2R}: those hold the right edge fixed and taper the left edge
-      // (write into H itself, seeded from H-1). These hold the left edge
-      // fixed (H_left_hand_table_hi, unchanged) and taper the right edge:
+      // New: 3RTO2M — no Z80 counterpart. Mirror of {3LTO2M, 3RTO2R}:
+      // those hold the right edge fixed and taper the left edge (write into
+      // H itself, seeded from H-1). This holds the left edge fixed
+      // (H_left_hand_table_hi, unchanged) and tapers the right edge:
       // destination is the narrow (2-lane) right rail, H+2; seed is the
-      // wide (3-lane) right rail one page further out, H+3.
-      if ((L_lane_flags & 0xB0) == 0x30) {
+      // wide (3-lane) right rail one page further out, H+3. Exact compare:
+      // a 0xB0 mask would also capture the original 3LTO2L (0x3D).
+      if (L_lane_flags == MAP_LANES_3RTO2M_VAL) {
         H_left_hand_table_hi += 2;
 
         A_curve_step = 0x20;                 // matches 3RTO2R's pairing
@@ -144,9 +144,10 @@ the existing fixed-page override logic:
       }
 ```
 
-No new local variables are required — every value reuses an existing declaration
-from the top of the function. This keeps the diff to one new `if` block plus one
-new label; it does **not** duplicate the ~40-line Bresenham fill.
+The branch itself needs no new local variables — every value reuses an existing
+declaration from the top of the function. (The companion fix below adds one,
+`H_is_override_page`.) This keeps the diff to one new `if` block plus one new
+label; it does **not** duplicate the ~40-line Bresenham fill.
 
 **New label.** Add `drlc_shared_tail:` immediately before the existing
 `HL_pos_delta = ...` line (currently line 17768), so the new branch's success
@@ -232,14 +233,16 @@ Verified safe for the existing test: `4TO3L` still gets internally overridden to
 
 ## 5. New tests — `C/Tests/UnitTest.c`
 
-Add two tests immediately after `test_drlc_writes_xpos_entries` (line 453),
-following its exact structure (snapshot the rail table expected to change, run
-the transition, assert at least one entry differs), and register both in
-`main()` next to the existing call (~line 1714):
+`3LTO2L` is already covered by `test_drlc_3lto2l_runs_bresenham`, which checks
+that `0x3D` still takes the original path (writes land in `xpos.centre` via page
+`$EB` and the `-256` correction). Keep it passing: it is the guard against the
+new branch capturing `0x3D`.
 
-- `test_drlc_writes_xpos_entries_3lto2l` — snapshot `xpos.centre` (0xEA =
-  destination for offset1+2), call with `MAP_LANES_3LTO2L_VAL`, assert it
-  changes and `xpos.left` (0xE8, the fixed edge) does not.
+Add one test after it, following the structure of
+`test_drlc_writes_xpos_entries` (snapshot the rail table expected to change,
+run the transition, assert at least one entry differs), and register it in
+`main()` next to the existing calls:
+
 - `test_drlc_writes_xpos_entries_3rto2m` — snapshot `xpos.centre_right` (0xEB =
   destination for offset2+2), call with `MAP_LANES_3RTO2M_VAL`, assert it
   changes and `xpos.centre_left` (0xE9, the fixed edge) does not.
@@ -249,11 +252,12 @@ Use `height_offset=1` (matching the existing test's near-tier case).
 ## Verification
 
 1. `cmake --build cmake-build-debug --target ChaseHQ_Tests && ./cmake-build-debug/ChaseHQ_Tests`
-   — all tests (existing + 2 new) pass.
+   — all tests (existing + 1 new) pass.
 2. `cmake --build cmake-build-debug && ./cmake-build-debug/ChaseHQ` — add a
    short test stretch to a stage's lane byte-stream using
-   `MAP_LANES_3L(N), MAP_LANES_3LTO2L(2), MAP_LANES_2L(N)` (or the `3R`/`2M`
-   equivalent), drive through it, and visually confirm the road tapers smoothly
-   on the right with the left edge staying put — this is the real check on the
+   `MAP_LANES_3R(N), MAP_LANES_3RTO2M(2), MAP_LANES_2M(N)`, drive through it,
+   and visually confirm the road tapers smoothly on the right with the left
+   edge staying put. Also drive stage 2's existing 3L→2L section to confirm it
+   is unchanged — this is the real check on the
    two tunables flagged above, since an unrealistic sign or curve choice would
    only be visible on screen, not in a unit-test assertion.

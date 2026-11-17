@@ -1,19 +1,8 @@
 # TODO
 
 - Docs: open questions flagged by the Tanenbaum explainer pass
-  - `lane-transitions-3lto2l-3rto2m.md`: `(L_lane_flags & 0xB0) == 0x30` mask
-    also catches `0x3D`; text says narrow it, code block doesn't
-  - `stretchy-objects.md`: "road drawing repeats pixel rows" vs per-scanline
-    xpos fills
-  - `draw-road-internals.md`: `dr_dispatch` filled/unfilled paths differ
-    between prose and summary diagram; is `stripe_xor_base` related to
-    `edge_graphic_offset`?
-  - `road-drawing.md`: bytes 192-255 of the 256-byte road buffer undocumented;
-    verge `_X_X_X_X` pattern vs XOR `0x55` in the internals doc
   - `translation-principles.md`: "use `int` locals" conflicts with `u8`/`s8`
     practice; `switch`-like decrement sequences left as open question
-  - `facts.md`: verify turbo refill between stages, wrong-fork 60->95 speed and
-    bonus, stage-clear bonus address
   - Line-number refs in docs go stale; cite function names instead?
 
 - Finish zxgame branch work (just merging?)

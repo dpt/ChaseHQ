@@ -224,8 +224,9 @@ current depth up in the table.
 
 The road surface uses a different technique for the same illusion: horizontal
 scanlines whose perspective scale is also driven by `persp_y_scale`, computed
-once per frame in `build_height_table` and `scroll_horizon`. Road drawing
-repeats pixel rows to simulate a receding surface; stretchy objects instead
+once per frame in `build_height_table` and `scroll_horizon`. Road drawing has
+no bitmap to scale: it fills each scanline afresh from per-row edge positions in
+the xpos tables, so the road narrows row by row; stretchy objects instead
 stack several distinct bitmap bands, each height calculated once at the start of
 the draw call and then held constant while its pixels are copied into the back
 buffer. Both techniques share the same perspective table and solve the same

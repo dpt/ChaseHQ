@@ -18,7 +18,10 @@ internals of `draw_road` itself see `draw-road-internals.md`.
 
 `road_buffer[256]` is a circular 256-byte array. A wrapping offset pointer
 advances one slot per frame. The buffer holds a 21-slot history of map data,
-laid out in six parallel bands of 32 bytes each:
+laid out in six parallel bands of 32 bytes each. The offsets are relative to
+the moving pointer (`roadbufptr`, see `ROADBUF_FWD2PTR`) and wrap modulo 256,
+so no band sits at a fixed address. The 64 bytes from pointer+192 to
+pointer+255 belong to no band.
 
 | Offset  | Contents              |
 | ------- | --------------------- |
@@ -84,8 +87,12 @@ the bottom of the screen up to the horizon.
    SP-push trick. Each case writes one word (2 bytes) and falls into the next,
    so entering at `case N` writes exactly `15-N` words. This fills the screen
    right-to-left in one pass without a loop.
-   - Verge: an alternating `_X_X_X_X` / `________` pattern that toggles per
-     scanline pair to produce the kerb stripes.
+   - Verge: the fill byte starts as `_X_X_X_X` (chequerboard) or `________`
+     (blank), chosen by bit 1 of the road buffer position, so the stripes
+     scroll as the road advances. It is rotated left one bit each scanline,
+     so the chequerboard alternates phase row by row. At every other
+     height-table step it is XORed with `0x55`, which swaps chequerboard and
+     blank to produce the kerb stripes.
    - Road surface: zero (blank tarmac).
 4. Overlay the road edge markings and lane dashes by AND-OR masking from small
    prebuilt bitmaps in the `$E4xx` `edge_markings` page, placed using the

@@ -103,10 +103,10 @@ Callers set `callback_sel` and `goto dr_dispatch` directly.
 
 Selects the filled or unfilled rendering path based on `Bfill_pattern`:
 
-- **Filled** (`Bfill_pattern != 0`): sets `fill_sel = FILL_FILLED`, falls into
-  `dr_advance_filled`.
-- **Unfilled** (`Bfill_pattern is 0`): sets `fill_sel = FILL_UNFILLED`, falls
-  into `dr_advance_unfilled`.
+- **Filled** (`Bfill_pattern != 0`): jumps to `dr_dispatch_filled` ($C598),
+  which sets `fill_sel = FILL_FILLED` and falls into `dr_advance_filled`.
+- **Unfilled** (`Bfill_pattern is 0`): sets `fill_sel = FILL_UNFILLED` in place
+  and falls into `dr_advance_unfilled`.
 
 `fill_sel` is read at the bottom of `dr_fill_left_stripe`. The inner scanline
 loop `goto`s back to the matching advance section, so the same path is followed
@@ -203,11 +203,17 @@ Toggles stripe phase and edge thickness each time it is reached (each
 height-table step):
 
 - `dr.initial_stripe_state ^= 1`: every other step flips the kerb phase
-  (`dr.fill_pattern ^= 0x55`, `dr.edge_graphic_offset ^= 0x20`).
+  (`dr.fill_pattern ^= 0x55`, `dr.edge_graphic_offset ^= 0x20`) and toggles
+  the lane dashes on or off (`dr.stripe_table_offset ^= dr.stripe_xor_base`).
 - `dr.edge_thickness` counts down from 3 (or 5 when reset). When it hits zero,
-  `dr.stripe_xor_base` advances by `$10` (shifting the edge graphic to a thinner
-  variant) and `dr.edge_thickness` resets to 5. This is how the road markings
-  appear to thin with distance.
+  both markings step to a thinner variant and `dr.edge_thickness` resets to 5:
+  - lane dashes: `dr.stripe_xor_base` advances by `$10` (`$D0` → `$E0` →
+    `$F0`), and a non-zero `dr.stripe_table_offset` is set to the new base;
+  - edges: `dr.edge_graphic_offset += 0x40`.
+
+  Once `stripe_xor_base` is `$F0` the next `$10` would wrap to zero, so the
+  step is skipped and the markings stay at their thinnest. This is how the road
+  markings appear to thin with distance.
 
 ### Height comparison ($C703)
 

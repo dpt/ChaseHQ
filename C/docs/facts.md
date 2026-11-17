@@ -141,8 +141,10 @@ ten-thousands pair) and E (the hundreds pair), inside the same `perp_behaviour`
 (`$A637`) routine that handles the crash above. When `retry_count` is non-zero
 (you continued rather than cleared the stage first time) the code moves D's value
 into E with a nibble swap and zeroes D (`$A7C2`). That single shuffle divides the
-points awarded by ten. The stage-clear bonus does the same, dropping from
-×100,000 to ×10,000.
+points awarded by ten. The stage-clear bonus in `handle_perp_caught` does the
+same, dropping from stage × 100,000 to stage × 10,000: four `RLC D` at `$8AF8`
+cancel the nibble swap at `$8B06` that would otherwise move the stage number
+into the top digit.
 
 ## The game rewrites its own code 153 times
 
