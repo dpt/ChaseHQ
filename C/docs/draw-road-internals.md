@@ -8,15 +8,15 @@ broader per-frame pipeline (height table, curve table, object pass) see
 
 The Z80 `draw_road` routine ($C452–$C8BD) is one routine built from
 self-modified `JP` loops. The C port is a single `draw_road` function that
-mirrors it: the sections named below (`dr_read_lanes`, `dr_dispatch`, `dr_fill`,
+mirrors it. The sections named below (`dr_read_lanes`, `dr_dispatch`, `dr_fill`,
 `dr_fill_left_stripe`, …) are **labelled blocks inside that one function**, kept
 in Z80 address order, not separate functions. Read the headings below as labels.
 
-- The **outer segment loop** ($C4AD…$C797) is a `for (;;)`: each iteration
+- The **outer segment loop** ($C4AD…$C797) is a `for (;;)`. Each iteration
   renders one road segment, then the height-check either `continue`s to the next
   segment or `return`s at the horizon.
 - The **inner scanline loop** ($C6AD) and the **height-check** ($C6B0–$C79A)
-  stay as `goto` between labels — the Z80 has two scanline entry points
+  stay as `goto` between labels. The Z80 has two scanline entry points
   (filled/unfilled) that don't nest into a single structured loop without
   reordering blocks, so source order is preserved and they remain `goto`.
 - The two Z80 self-modified operands are modelled as local `enum` selectors:
@@ -27,6 +27,9 @@ in Z80 address order, not separate functions. Read the headings below as labels.
 - `draw_road_lanes_change` ($C2E7), `draw_forked_road` ($C8E3) and
   `dr_start_backdrop_fill` ($C79A) remain **separate helper functions** called
   from the loop.
+
+The summary diagram at the end of this document shows how the labels connect.
+It is worth a glance now, then again once you have read the sections.
 
 ---
 
@@ -51,11 +54,13 @@ Initialises state fields used throughout the entire descent:
 
 ---
 
-## `dr_read_lanes` ($C4AD)
+## Reading the road type
+
+### `dr_read_lanes` ($C4AD)
 
 Decodes the current lanes byte (`*IXlanesptr`) to determine road configuration.
 
-The byte is decoded as follows — bit positions refer to the byte _after_ an SLA
+The byte is decoded as follows. Bit positions refer to the byte _after_ an SLA
 (shift left arithmetic):
 
 | Condition                         | Road type                     | Next call                                                           |
@@ -75,9 +80,7 @@ For tunnels, the fill pattern is forced to `0xFF` and `dr.in_tunnel` is set.
 Transition flags (`dt.tunnel_visible`, `dt.tunnel_distance`) are written when
 the entry or exit row is within the current draw range.
 
----
-
-## `dr_four_lane_highway` ($C534)
+### `dr_four_lane_highway` ($C534)
 
 Used when the road has no left-edge taper (`left_offset is 0`).
 
@@ -85,18 +88,18 @@ Sets left/right table high bytes to the widest span (`$E8`/`$EC`) and
 `dr.neg_lane_count = -4` (four interior lines). Sets
 `callback_sel = CB_DISPATCH` and falls into `dr_dispatch`.
 
----
-
-## `dr_set_lane_callback` ($C54D) — folded away
+### `dr_set_lane_callback` ($C54D) — folded away
 
 The Z80 stored the caller-supplied callback into the $C4B2 `CALL` operand here,
 then fell through to `dr_dispatch`. In the merged C port that store is the
-`callback_sel` assignment every caller already makes, so this step is gone:
-callers set `callback_sel` and `goto dr_dispatch` directly.
+`callback_sel` assignment every caller already makes, so this step is gone.
+Callers set `callback_sel` and `goto dr_dispatch` directly.
 
 ---
 
-## `dr_dispatch` ($C551)
+## Choosing the scanline path
+
+### `dr_dispatch` ($C551)
 
 Selects the filled or unfilled rendering path based on `Bfill_pattern`:
 
@@ -105,20 +108,18 @@ Selects the filled or unfilled rendering path based on `Bfill_pattern`:
 - **Unfilled** (`Bfill_pattern is 0`): sets `fill_sel = FILL_UNFILLED`, falls
   into `dr_advance_unfilled`.
 
-`fill_sel` is read at the bottom of `dr_fill_left_stripe`: the inner scanline
+`fill_sel` is read at the bottom of `dr_fill_left_stripe`. The inner scanline
 loop `goto`s back to the matching advance section, so the same path is followed
 for every scanline in this segment.
 
----
-
-## Advance and rollover: `dr_advance_filled` / `dr_advance_unfilled` ($C5A1 / $C55F)
+### Advance and rollover: `dr_advance_filled` / `dr_advance_unfilled` ($C5A1 / $C55F)
 
 Both functions share the same shape:
 
 1. Decrement the high byte of `DEbackbuf` (moves the backbuffer write pointer
    one scanline up the screen).
 2. If the low nibble of the high byte is now zero, a 16-scanline block boundary
-   has been crossed: call `dr_rollover_filled` / `dr_rollover_unfilled` to
+   has been crossed. Call `dr_rollover_filled` / `dr_rollover_unfilled` to
    adjust the Z80 backbuffer address arithmetic (subtract 32 from the low byte;
    add 16 to the high byte if no borrow).
 3. Otherwise, fall through to `dr_fill` (filled path) or
@@ -126,17 +127,17 @@ Both functions share the same shape:
 
 ---
 
-## `dr_write_scanline_unfilled` ($C565)
+## Drawing one scanline
 
-Writes a fully zeroed (blank) scanline — used for the section of the road above
+### `dr_write_scanline_unfilled` ($C565)
+
+Writes a fully zeroed (blank) scanline, used for the section of the road above
 the horizon where no kerb fill is needed. Redirects out-of-range `DEbackbuf`
 values (which in the Z80 would land in unintended low memory and silently be
 discarded) to the last backbuffer row. Falls through to `dr_fill_left_stripe`
 with `jump_index = 0` (writes 15 zero words = 30 bytes of verge).
 
----
-
-## `dr_fill` ($C5A7)
+### `dr_fill` ($C5A7)
 
 The main per-scanline rendering function for filled (kerb-stripe) scanlines.
 
@@ -157,9 +158,7 @@ The main per-scanline rendering function for filled (kerb-stripe) scanlines.
 7. Falls through to `dr_fill_left_stripe` to fill the left verge and draw the
    edge/lane overlays.
 
----
-
-## `dr_fill_left_stripe` ($C62E)
+### `dr_fill_left_stripe` ($C62E)
 
 Fills the left verge, then overlays road edge markings and lane dashes.
 
@@ -170,20 +169,19 @@ Fills the left verge, then overlays road edge markings and lane dashes.
    the backbuffer column wraps at 0xFF with no carry into the high byte (row).
    The C port must recompute the second byte's address via
    `ADDRTOBACKBUF((DEdash_backbuf & 0xFF00) | ((Edash + 1) & 0xFF))`, not a raw
-   pointer increment — a plain `ptr++` runs past the row boundary (and off the
+   pointer increment. A plain `ptr++` runs past the row boundary (and off the
    end of `backbuffer[]`) whenever the column offset is 0xFF.
 
-2. **Left outer edge**
-   ($C643) — looks up the left xpos (from
+2. **Left outer edge** ($C643) — looks up the left xpos (from the
    `dr_left_table_hi_1` page). Builds a pointer into `edge_markings[]` using
    `((xpos & 7) << 2) + dr.edge_graphic_offset` as the low byte within the
-   `$E4xx`page. Applies an AND-OR mask (two bytes: mask then colour) at the pixel column computed from`(xpos >> 3)
-   & 31`.
-3. **Interior lane dashes**
-   ($C667) — loops `dr.neg_lane_count` times
-   (−4 to −1), advancing through the `$E8xx`–`$ECxx`xpos table pages. For each non-zero entry, builds a pointer into`edge_markings[]`using`((xpos
-   & 7) << 1) + dr.stripe_table_offset` and writes two bytes without masking
-   (plain tarmac surface, no AND step).
+   `$E4xx` page. Applies an AND-OR mask (two bytes: mask then colour) at the
+   pixel column computed from `(xpos >> 3) & 31`.
+3. **Interior lane dashes** ($C667) — loops `dr.neg_lane_count` times (−4 to
+   −1), advancing through the `$E8xx`–`$ECxx` xpos table pages. For each
+   non-zero entry, builds a pointer into `edge_markings[]` using
+   `((xpos & 7) << 1) + dr.stripe_table_offset` and writes two bytes without
+   masking (plain tarmac surface, no AND step).
 4. **Right outer edge** ($C68A) — mirrors the left edge using
    `dr_right_table_hi_1` and `dr.right_edge_offset` (=
    `dr.edge_graphic_offset + 1`, so that the right edge's mask/colour bytes are
@@ -197,7 +195,7 @@ Fills the left verge, then overlays road edge markings and lane dashes.
 
 ## Height-check block ($C6B0–$C79A)
 
-Runs once per height-table entry, after Ccounter scanlines have been drawn.
+Runs once per height-table entry, after `Ccounter` scanlines have been drawn.
 
 ### `dr_set_stripes` ($C6B2)
 
@@ -233,7 +231,9 @@ or falls to backdrop.
 
 ---
 
-## `dr_start_backdrop_fill` ($C79A)
+## Finishing at the horizon
+
+### `dr_start_backdrop_fill` ($C79A)
 
 Called when the road has risen to the horizon (large uphill delta or
 `dr_increasing` with diff ≥ 80).

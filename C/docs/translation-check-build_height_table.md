@@ -3,19 +3,22 @@
 ## Function Overview
 
 `build_height_table` (`$CD3A`, in `Main.c`) builds the per-frame perspective
-height lookup table used by `draw_road`. It reads height bytes from the road
-buffer, scales each one by a perspective factor for the current distance slot,
-and writes the results into `height_table[1..21]`. It also derives
-`clamped_heights[]` (a running-minimum clamp of the same 21 entries) and updates
-`horizon_attr[0..1]` for the sky/ground boundary scroll (see CLAUDE.md's
-"$E34B–$E34D horizon attribute scroll" section).
+height lookup table used by `draw_road`. It does three jobs, in order:
+
+1. It reads height bytes from the road buffer, scales each one by a perspective
+   factor for the current distance slot, and writes the results into
+   `height_table[1..21]`.
+2. It derives `clamped_heights[]`, a running-minimum clamp of the same 21
+   entries.
+3. It updates `horizon_attr[0..1]` for the sky/ground boundary scroll (see
+   CLAUDE.md's "$E34B–$E34D horizon attribute scroll" section).
 
 ## Key Components
 
 ### 1. Variable declarations
 
 Locals follow the project's `RegisterName_description` convention (see
-CLAUDE.md), one per line, ordered by first use:
+CLAUDE.md). They are declared one per line, ordered by first use:
 
 - `IY_roadbuf` (was IY) — road buffer height-channel pointer
 - `C_heightbyte` (was C) — height byte read on entry; input to the initial scale
@@ -65,12 +68,12 @@ Rounds the running minimum to a multiple of 8 and writes it to
 
 ### 3. `scale_curvature_or_height` ($CDD6)
 
-A separate helper, used here only for the phase-1 seed value (not in the
-per-slot loop, which now does its shift-multiply inline). It replicates the
-Z80's hardware-free multiply: three iterations of `RL E` / conditional `ADD A,C`
-/ `ADD A,A` extract the top three bits of the multiplier and accumulate their
+A separate helper, used here only for the phase-1 seed value. The per-slot loop
+does its shift-multiply inline instead. The helper replicates the Z80's
+software multiply: three iterations of `RL E` / conditional `ADD A,C` /
+`ADD A,A` extract the top three bits of the multiplier and accumulate their
 contribution, followed by four rounding right shifts. Only the top three bits of
-the multiplier are examined, which is sufficient because callers always pass a
+the multiplier are examined. That is enough because callers always pass a
 multiple of `$20`.
 
 ### 4. Addressing and memory operations
@@ -88,5 +91,5 @@ self-modified instructions.
 ## Correctness assessment
 
 The translation matches the Z80 shift-and-add multiply exactly (verified against
-the disassembly at `$CD84-$CDA9`), uses `s8`/`u8` correctly for the signed
-height-delta arithmetic, and all existing tests pass.
+the disassembly at `$CD84-$CDA9`) and uses `s8`/`u8` correctly for the signed
+height-delta arithmetic. All existing tests pass.

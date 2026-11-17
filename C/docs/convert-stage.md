@@ -1,8 +1,9 @@
 # convert_stage.py
 
-`convert_stage.py` (`C/scripts/`) converts a Chase H.Q. skool file to a C stage
-data skeleton for one stage. It is the starting point for every stage data file
-beyond stage 1 (which is hand-crafted).
+`convert_stage.py` (`C/scripts/`) reads a Chase H.Q. skool file and writes a C
+stage data skeleton for one stage. It is the starting point for every stage data
+file beyond stage 1. Stage 1 (`Stage1Data.c`) is hand-crafted and must not be
+regenerated with this script.
 
 > **The output is a skeleton, not a build product.** It does not compile, and the
 > committed `Stage{2-5}Data.c` files contain hand-work the script cannot
@@ -20,8 +21,8 @@ python3 convert_stage.py <skool_file> <stage_num> [options] > StageNData.c
 ```
 
 `skool_file` is one of the 128K bank skool files. A bank file can contain more
-than one stage ([Stage N] sections); `convert_stage.py` filters to the requested
-stage number and ignores sections belonging to other stages.
+than one stage (`[Stage N]` sections). The script keeps the sections for the
+requested stage number and ignores the rest.
 
 | Stage | Skool file                  |
 | ----- | --------------------------- |
@@ -31,12 +32,12 @@ stage number and ignores sections belonging to other stages.
 | 5     | `ChaseHQ-128K-bank-7.skool` |
 
 The CMake `convert_stages` target
-(`cmake --build <dir> --target convert_stages`) runs all four invocations
-automatically and writes the skeletons to `<build>/convert_stages/`, never
-over the committed `Stage{2-5}Data.c` files. The skeletons do not compile; use
-them to scaffold a new stage or to compare with the committed files, which hold
-manual completion the script cannot reproduce. The script also prints a
-warning to stderr and marks its output header as a skeleton.
+(`cmake --build <dir> --target convert_stages`) runs all four invocations and
+writes the skeletons to `<build>/convert_stages/`, never over the committed
+`Stage{2-5}Data.c` files. The skeletons do not compile. Use them to scaffold a
+new stage or to compare with the committed files, which hold hand-completion the
+script cannot reproduce. The script also prints a warning to stderr and marks
+its output header as a skeleton.
 
 ### Options
 
@@ -87,13 +88,13 @@ python3 C/scripts/convert_stage.py Speccy/ChaseHQ-128K-bank-7.skool 5 \
 The output does not compile as generated. With the project's include paths
 each stage fails on the same four errors:
 
-- `Z80ATTRS` and `Z80BACKBUF` are not defined
+- `Z80ATTRS` and `Z80BACKBUF` are not defined (two errors)
 - one initialiser is not a compile-time constant (a consequence of the above)
 - `stageN_map_goto_table` is emitted as an anonymous struct array, which
   conflicts with its `map_goto_entry_t` declaration
 
-The following items also cannot be decoded automatically and are left as
-`/* TODO */` comments or raw `u8[]` placeholders:
+The script also cannot decode the following automatically. It leaves each as a
+`/* TODO */` comment or a raw `u8[]` placeholder:
 
 - `overhead_span_t` tables, emitted as raw `stageN_bitmap_XXXX` byte arrays
 - `stretchy_t` / `depthset_t` tables when pointer targets are unresolvable
@@ -114,8 +115,8 @@ For stages 2-5 that is roughly 90 `_ADDR` macros, 280 prologues and 2
 
 ## Reading a re-controlled skool
 
-Parts of the bank skool files have lost their `T` and `W` control directives, so
-SkoolKit writes text and pointers in pieces:
+Parts of the bank skool files have lost their `T` and `W` control directives,
+so SkoolKit writes text and pointers out in pieces:
 
 ```
  $E145 DEFM "THIS IS "     ; the rest of the string follows as DEFBs
@@ -125,11 +126,15 @@ SkoolKit writes text and pointers in pieces:
  $E905 DEFB $65
 ```
 
-The converter rejoins both forms — `parse_defm_map` stitches DEFB continuation
-lines onto a text run until the bit-7 terminator, and `coalesce_split_words`
-turns an annotated DEFB pair back into the `DEFW` record every decoder expects.
-Without the second of those a split pointer does not merely go missing, it
-shifts every later field of the table by a slot; that is how stage 2's LOD
+The converter rejoins both forms:
+
+- `parse_defm_map` stitches DEFB continuation lines onto a text run until the
+  bit-7 terminator.
+- `coalesce_split_words` turns an annotated DEFB pair back into the `DEFW`
+  record every decoder expects.
+
+Without the second of these a split pointer does not merely go missing. It
+shifts every later field of the table by one slot, which is how stage 2's LOD
 entries came out paired against the wrong bitmaps and two `obj_t` entries
 vanished. Decoders that walk a fixed-stride table (`emit_obj_array`) step by
 byte offset rather than by record shape for the same reason — a _null_ pointer
@@ -141,26 +146,27 @@ stage's four chatter lines decode whole and terminated.
 
 ## LOD auto-detection
 
-Each LOD (Level of Detail) entry is 7 bytes in the Z80 format: width, flags,
-height, data-ptr-lo, data-ptr-hi, shifted-ptr-lo, shifted-ptr-hi. The skool
-annotates entries it knows about with an inline `Width (bytes)` comment.
+A LOD (Level of Detail) table is a run of entries, each 7 bytes in the Z80
+format: width, flags, height, data-ptr-lo, data-ptr-hi, shifted-ptr-lo,
+shifted-ptr-hi. The skool marks the entries it knows about with an inline
+`Width (bytes)` comment.
 
-The script counts those annotated entries, then extends the count by consuming
-additional consecutive 7-byte groups that pass a validity check:
+The script counts those annotated entries, then extends the count by taking
+further consecutive 7-byte groups that pass a validity check:
 
 - `flags ∈ {0, 1, 2, 3}` (matches `BITMAPFLAG_*` enum values)
 - `width ∈ 1..8`
 - `height ≠ 0`
 
-This auto-extension is necessary for stages where the skool only annotates the
-first few LODs but the table continues with unannotated entries (e.g. stage 5
-has 5 annotated entries but 15 in total).
+The extension is needed where the skool annotates only the first few LODs and
+the table carries on with unannotated entries. Stage 5, for example, has 5
+annotated entries but 15 in total.
 
 ## One array per sprite
 
-A graphics run is undivided in the Z80, but the LOD tables point at individual
-sprites inside it. Emitting the run as one array leaves every entry indexing a
-shared blob:
+In the Z80 a graphics run is one undivided block, but the LOD tables point at
+individual sprites inside it. Emitting the run as one array leaves every entry
+indexing a shared blob:
 
 ```c
 { 2, BITMAPFLAG_MASKED, 1, &stage2_bitmap_F768[338], &stage2_bitmap_F768[390] },
@@ -175,28 +181,28 @@ each sprite becomes its own array named for its own Z80 address:
 { 2, BITMAPFLAG_MASKED, 1, &stage2_bitmap_F8AA[0], &stage2_bitmap_F8DE[0] },
 ```
 
-Pre-shifted pointers are cut on too — they address a second copy of the sprite
-further down the same run. The cut points are gathered from _every_ LOD table in
-the stage, not just the one a run happens to trail: stage 2's `$E953` run holds
-the sprites that the `$E8FF` and `$E929` tables point at.
+Pre-shifted pointers are cut on too, since they address a second copy of the
+sprite further down the same run. The cut points come from _every_ LOD table in
+the stage, not just the one a run happens to trail. Stage 2's `$E953` run, for
+instance, holds the sprites that the `$E8FF` and `$E929` tables point at.
 
 Both the bytes that follow a LOD table and standalone bitmap sections are split
 this way. Across stages 2-5 this takes the number of offset-into-blob references
 from 690 to 2.
 
-**One cut is refused.** Where two sprites overlap in the original data the cut
-between them cannot be made: stage 5's `$D86C` is 1×5 = 5 bytes but the next
-sprite starts 4 bytes later. Indexing one shared blob absorbs that overlap;
-separate arrays would not, since nothing guarantees how the compiler lays two
-arrays out. Such neighbours stay merged and resolve as an offset, which is where
-the remaining 2 references come from. `check_stage_converter.py` asserts no
+**One cut is refused.** Where two sprites overlap in the original data, no cut
+can be made between them. Stage 5's `$D86C` is 1×5 = 5 bytes but the next sprite
+starts 4 bytes later. A shared blob absorbs that overlap. Separate arrays would
+not, because nothing guarantees how the compiler lays two arrays out. Such
+neighbours stay merged and resolve as an offset, which is where the remaining 2
+references come from. `check_stage_converter.py` asserts no
 sprite overruns the array it points into.
 
 ## Sprite arrays carry their shape
 
-Once a sprite has its own array the LOD entry describing it gives the array a
-shape, so it is written one row per line and declares that shape rather than a
-byte count:
+Once a sprite has its own array, the LOD entry that describes it supplies the
+array's shape. The array is then written one row per line and declares that
+shape rather than a byte count:
 
 ```c
 static const u8 stage4_bitmap_E870[6 * 30] = {
@@ -219,18 +225,12 @@ about the data, so those stay flat: 334 of 360 arrays are shaped.
 
 ## Bank offset
 
-The script auto-detects a global bank offset (the difference between Z80
-absolute addresses stored as `DEFW` and their raw values) from the first
-annotated pointer in the file. For all stage skool files the global offset is
-`$6400`.
+The bank offset is the difference between the Z80 absolute addresses stored as
+`DEFW` and their raw values. The script detects a global offset from the first
+annotated pointer in the file. For all stage skool files that offset is `$6400`.
 
-Some LOD table sections use a different local pointer base (stage 2's stretchy
-graphic data uses `$8400` rather than `$6400`). When annotated `DEFW` records
+Some LOD table sections use a different local pointer base. Stage 2's stretchy
+graphic data uses `$8400` rather than `$6400`. When the annotated `DEFW` records
 within a section imply a different offset, the script derives a per-section
-`local_offset` and uses it as the fallback for un-annotated entries within that
+`local_offset` and uses it as the fallback for un-annotated entries in that
 section.
-
-## Stage 1
-
-Stage 1 data (`Stage1Data.c`) is hand-crafted and should not be regenerated with
-this script.

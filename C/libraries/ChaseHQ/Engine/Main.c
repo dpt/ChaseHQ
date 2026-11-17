@@ -19377,7 +19377,7 @@ dfr_zoned_scanline: /* $C969: 5-zone fork scanline render */
    * Total = 15 pairs = 30 bytes; scanline is 32 bytes -- the leftmost and
    * rightmost bytes are left untouched here for the marking section below.
    * Conv: PUSH decrements SP before writing, so N pushes fill 2N bytes
-   * before the pointer, not after it (see translation-pitfalls.md #34). */
+   * before the pointer, not after it (see translation-pitfalls.md #21). */
   A_rot_pat = (u8)((af_prime << 1) | (af_prime >> 7));
   /* $CA09/$CA0D EX AF,AF' pair: the RLCA result is banked BACK into A', so
    * the pattern rotates once per scanline (0x55 <-> 0xAA), producing the

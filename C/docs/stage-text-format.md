@@ -11,18 +11,18 @@ python3 stage_compile.py compile   ../maps/stage1.map > fragment.c
 python3 stage_compile.py --selftest
 ```
 
-`compile` writes a C _fragment_ to stdout — `#define`s, six arrays per section
+`compile` writes a C _fragment_ to stdout: `#define`s, six arrays per section
 and the goto-table rows. Paste it into the stage file by hand. Like
-`convert_stage.py`, this script never edits committed data in place, and it has
-no CMake target: its output is a fragment for hand-pasting, not a file.
+`convert_stage.py`, this script never edits committed data in place. It has no
+CMake target.
 
 `C/maps/stage1.map` is the committed worked example.
 
 ## Why the format exists
 
-A stage's road layout is six parallel RLE byte streams — curvature, height,
-lanes, hazards, leftobjs, rightobjs. Each is readable on its own and none of
-them shows you the road. Nothing in
+A stage's road layout is six parallel run-length-encoded byte streams:
+curvature, height, lanes, hazards, leftobjs and rightobjs. Each is readable on
+its own, but none of them shows you the road. Nothing in
 
 ```c
 MAP_LANES_4(20),
@@ -35,14 +35,14 @@ that run up against the curvature and height streams that cover the same stretch
 of road. Worse, the six streams have to _agree_ on how much road they cover, and
 nothing checks that they do.
 
-The `.map` format turns the six streams into six columns of one table where a
-row is a slice of road, and the compiler enforces the agreement.
+The `.map` format puts the six streams side by side as six columns of one table.
+Each row is a slice of road, and the compiler enforces the agreement.
 
 ## The 2:1 rate rule
 
 **The six streams do not advance at the same rate.** `rm_cycle_buffer_offset` in
 `C/libraries/ChaseHQ/Engine/Main.c` toggles `session.no_objects_flag` between 1
-and 2 on every call, and only advances hazards, leftobjs and rightobjs on the
+and 2 on every call. It advances hazards, leftobjs and rightobjs only on the
 `== 1` pass:
 
 ```c
@@ -56,7 +56,7 @@ if (state->session.no_objects_flag != 1) {
 }
 ```
 
-Those three therefore tick once per **two** road units:
+So those three streams tick once per **two** road units:
 
 ```
 road unit   0    1    2    3    4    5    6    7   ...  N-1
@@ -68,7 +68,7 @@ leftobjs    *         *         *         *                    N/2
 rightobjs   *         *         *         *                    N/2
 ```
 
-so a well-formed section satisfies
+A well-formed section therefore satisfies
 
 ```
 curvature == height == lanes == 2 x hazards == 2 x leftobjs == 2 x rightobjs
@@ -77,7 +77,7 @@ curvature == height == lanes == 2 x hazards == 2 x leftobjs == 2 x rightobjs
 28 of the 30 sections in the committed stages 1-5 satisfy this exactly. The
 compiler rejects any section that does not, naming the per-stream lengths.
 
-The two that do not are genuine desyncs in the original data, not tool bugs:
+The other two are genuine desyncs in the original data, not tool bugs:
 `stage3_map_height_C5A0` is 107 units against 192 of curvature, and
 `stage5_map_height_C684` is 358 against 444. Decompiling those files needs
 `--allow-desync`, which pads the short stream with its last value and marks the
@@ -107,10 +107,10 @@ is generated, rather than the other way round.
 ```
 
 **The table reads bottom to top.** The last row is the start of the stage and
-the first row is the end of it, so the `Road` column draws the road the way the
-player meets it: the bottom of the page is nearest, the top is furthest away,
-and a lane transition slants in the direction the rail actually moves.
-Everything else — section labels, the running offset, `goto`/`split`/`end` —
+the first row is the end of it. The `Road` column therefore draws the road the
+way the player meets it: the bottom of the page is nearest, the top is furthest
+away, and a lane transition slants in the direction the rail actually moves.
+Everything else (section labels, the running offset, `goto`, `split` and `end`)
 works in road order, which is the reverse of the file order.
 
 Lines starting with `;` are directives. Lines made only of `|`, `-` and spaces
@@ -134,8 +134,7 @@ file recompiles to the same addresses.
 ### `Dst`
 
 The distance the row covers, in road units, multiplied by `scale`. Blank
-means 1. A running offset accumulates along the section — that is, _up_ the
-page.
+means 1. A running offset accumulates along the section, that is _up_ the page.
 
 ### `Road`
 
@@ -159,7 +158,7 @@ are otherwise identical. Because that is easy to lose when hand-editing, the
 cell also accepts the state written out: `4`, `3L`, `3R`, `2L`, `2M`, `2R`,
 `TUNNEL`, `DIRT`. A lane byte with no named macro can be written `raw 0x3D`.
 
-This geometry is not arbitrary; it is what `draw_road` does at `$C4AD`
+This geometry is not arbitrary. It mirrors what `draw_road` does at `$C4AD`
 (`Main.c`, "read lanes"):
 
 ```c
@@ -169,8 +168,8 @@ A_left_hand_table_hi += 3;   /* bit 7 set: 3-lane family */
 A_left_hand_table_hi += 2;   /* bit 7 clear: 2-lane family */
 ```
 
-Pages `$E8..$EC` are the five lane boundaries 0..4, the left rail is
-`0xE7 + (byte & MAP_LANES_LEFT_OFFSET_MASK)` and the right rail is 3 or 2 pages
+Pages `$E8..$EC` are the five lane boundaries 0..4. The left rail is
+`0xE7 + (byte & MAP_LANES_LEFT_OFFSET_MASK)`, and the right rail is 3 or 2 pages
 further out depending on bit 7. The 4-lane case is special-cased to `$E8`/`$EC`
 in `dr_four_lane_highway`, and tunnels force the right rail to `$EB`.
 
@@ -197,9 +196,9 @@ col:      012345678   macro
 
 Those nine are the only pairs the engine defines; anything else is an error.
 `C/docs/lane-transitions-3lto2l-3rto2m.md` plans the missing mirror shape,
-`3R>2M`. Because the ramps are fiddly to draw by hand, the cell also accepts the
-transition written out — `4>3R` and so on — the same way it accepts a steady
-state written as `3R`.
+`3R>2M`. The ramps are fiddly to draw by hand, so the cell also accepts the
+transition written out (`4>3R` and so on), in the same way that it accepts a
+steady state written as `3R`.
 
 Transitions are _not_ inferred from the neighbouring steady states, because the
 real data rules that out: `stage1_map_loop_lanes` has `MAP_LANES_4TO3R(34)`
@@ -209,7 +208,7 @@ always a steady state, and a transition is not always 2 units long.
 #### Tunnels
 
 Write the whole tunnel as tunnel rows. A run of N units emits
-`MAP_LANES_TUNNEL_ENTRY(N-2), MAP_LANES_TUNNEL_EXIT(2)` — the entry value covers
+`MAP_LANES_TUNNEL_ENTRY(N-2), MAP_LANES_TUNNEL_EXIT(2)`. The entry value covers
 the body and only the last 2 units are the exit, which is the shape every tunnel
 in the committed data has.
 
@@ -247,8 +246,8 @@ count cost, so a pattern repeated only twice is usually left written out.
 
 A row owns the half-units whose first road unit falls inside it, so the cells
 partition the stream exactly even when a row boundary lands on an odd road unit.
-The compiler checks each cell starts where the stream has reached, which catches
-a row inserted or deleted without adjusting the objects.
+The compiler checks that each cell starts where the stream has reached. That
+catches a row inserted or deleted without adjusting the objects.
 
 ### `Haz`
 
@@ -298,7 +297,8 @@ Counts above an encoding's ceiling are split automatically: 15 for the
 nibble-packed curvature, height and object streams, 255 for lanes and hazard
 waits.
 
-This makes compilation semantically faithful but not always textually identical.
+Compilation is therefore semantically faithful but not always textually
+identical.
 `stage1_map_start_lanes` splits its 288 units of 4-lane road as
 `MAP_LANES_4(254), MAP_LANES_4(34)`; recompiling produces `255, 33`. Both decode
 to the same 288 units. `--selftest` therefore compares the expanded per-unit

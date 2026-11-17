@@ -19,7 +19,7 @@ bitmaps change size with distance.
 ## The idea: stack fixed and scaled bands
 
 Take the telegraph pole on stage 1 as a running example. It is built from five
-bands, stacked bottom to top on screen:
+bands (plus a terminator), stacked bottom to top on screen:
 
 ```
 STRETCHY_TYPE_FIXED   → bottom segment   (depthset selected by current depth)
@@ -39,9 +39,9 @@ scrolls past. Each individual bitmap is still only drawn once per frame, just at
 a different height — nothing is drawn pixel by pixel in a loop to fake the
 stretch.
 
-This is the pattern behind every stretchy object: a run of bands, some fixed,
-some scaled, stacked to build one composite sprite. We will now look at how that
-is represented in data, then how it is drawn.
+Every stretchy object follows this pattern: a run of bands, some fixed and some
+scaled, stacked into one composite sprite. Next we look at how that is
+represented in data, then how it is drawn.
 
 ## Data representation
 
@@ -65,9 +65,9 @@ tall the band should be drawn:
 
 ### `depthset_t` and `depthset_pair_t` — picking the right bitmap for the distance
 
-A band does not use one fixed bitmap either — the same telegraph-pole foot looks
-slightly different up close than it does far away, so each band carries a small
-table of bitmap variants, one per depth level:
+Even a `FIXED` band does not have just one bitmap. The telegraph-pole foot looks
+slightly different up close than far away, so each band carries a small table of
+bitmap variants, one per depth level:
 
 ```c
 typedef struct depthset {
@@ -184,10 +184,10 @@ draw_stretchy_object_right()         [$9171]
               └─> plot_sprite() [mode 2: column repeat]
 ```
 
-The two pointers are self-modified fields in `chqstate_t` — on the Z80 this is
-code patching its own dispatch target rather than an indirect call through a
-stored pointer, which is why they carry the `SM_` prefix used throughout this
-codebase for self-modified addresses.
+The two pointers are self-modified fields in `chqstate_t`. On the Z80 the code
+patches its own dispatch target instead of calling through a stored pointer,
+which is why they carry the `SM_` prefix used throughout this codebase for
+self-modified addresses.
 
 ## Clipping
 
@@ -204,14 +204,12 @@ edge of its allotted screen space.
 
 ## Why build objects this way
 
-Building one composite sprite out of several small bitmaps rather than storing a
-full-size bitmap per depth level saves memory: five bands of around 32 bytes
-each is far cheaper than one 128-byte bitmap repeated for every depth level. The
-fixed bands give each object a recognisable shape at every distance, while the
-percentage bands carry the actual perspective effect. Depth selection is pushed
-down into the `depthset_pair_t` mapping, so the drawing loop itself never needs
-to know anything about how many depth variants a particular band has — it just
-looks the current depth up in the table.
+Five bands of around 32 bytes each are far cheaper than one 128-byte bitmap
+repeated for every depth level. The fixed bands keep the object recognisable at
+every distance, while the percentage bands carry the perspective effect. Depth
+selection lives in the `depthset_pair_t` mapping, so the drawing loop never
+needs to know how many depth variants a particular band has. It just looks the
+current depth up in the table.
 
 ## Relationship to road drawing
 

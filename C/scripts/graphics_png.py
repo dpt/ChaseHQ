@@ -8,7 +8,7 @@ Usage:
     graphics_png.py import sheet.png
 
 Every `static const u8 name[...] = { ... };` array in CommonData.c and
-Stage{1-6}Data.c whose body is written entirely in Pixels.h bit-pattern
+Stage{1-5}Data.c whose body is written entirely in Pixels.h bit-pattern
 macros (X_X__X_X etc.) is treated as one graphic, plus each stage's
 backdrop[] block. Entries are auto-discovered by scanning the source, not
 hand-listed, so the manifest always matches whatever is currently in the
@@ -68,7 +68,7 @@ FACEATTRBYTES = 20  # 4 bytes/row * 5 rows
 NFACES = 3
 
 BACKDROP_GROUND_ROWS = 11  # Main.c:15775 -- bottom rows painted with ground_colour
-SKY_ATTR_EXPR = "attribute_BRIGHT_BLACK_OVER_CYAN"  # Main.c:15690
+SKY_ATTR_EXPR = "attribute_BRIGHT_BLACK_OVER_CYAN"  # Main.c:16321
 
 # ZX Spectrum ink/paper palette (normal, bright), indexed 0-7 by ATTR_*.
 NORMAL_PALETTE = [
