@@ -20384,8 +20384,8 @@ static void show_loading_screen(chqstate_t *state)
  * Conv: The relocation loop copies blocks of the loaded game binary between RAM
  *       pages at fixed Z80 addresses ($8014, $83B5, $EA00, $EB00, $EC00). In
  *       the C port these tables are compiled-in constants, so the relocation
- *       block is omitted. Similarly, the stop_the_tape_48k call is a no-op stub
- *       since there is no tape to load.
+ *       block is omitted. stop_the_tape_48k still runs in full (prompt, key
+ *       wait and control menus) although there is no tape to stop.
  */
 static void entry_common(chqstate_t *state, int A_mode_128k, int B_nrelocs)
 {

@@ -10,7 +10,6 @@
   sprite plotting about 10%, memmove 6%, `animate_hero_car` 5%
 
 - Implement RISC OS sound support.
-- RO build could disable libpng/libjpeg when using DPTLib.
 
 
 ## FOR WRITEUP / NOTES
