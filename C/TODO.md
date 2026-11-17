@@ -12,8 +12,6 @@
 - Implement RISC OS sound support.
 - RO build could disable libpng/libjpeg when using DPTLib.
 
-- 48k mode has leftover loading screen crap
-
 
 ## FOR WRITEUP / NOTES
 

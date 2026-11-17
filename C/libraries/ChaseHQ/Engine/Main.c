@@ -3470,7 +3470,9 @@ void clear_playfield(chqstate_t *state)
   memset(ADDRTOSCREEN(SCREEN_PLAYFIELD_BITMAP_ADDR),
          ________,
          SCREEN_BITMAP_ROWBYTES * PLAYFIELD_HEIGHT);
-  update_whole_playfield(state); /* Conv: added */
+  update_whole_playfield_full_width(state); /* Conv: added -- full width so
+                                            * the edge columns lose any
+                                            * loading screen remnants */
 }
 
 /**
@@ -21000,7 +21002,7 @@ mdc_have_glyph:
 /**
  * $ECDA: Zero the attribute and bitmap bytes of the playfield area
  *
- * Clears the lower two-thirds of the screen: 512 attribute bytes ($5900–$58FF)
+ * Clears the lower two-thirds of the screen: 512 attribute bytes ($5900–$5AFF)
  * and 4096 bitmap bytes ($4800–$57FF). The Z80 primes HL at the start of each
  * block, writes zero via LD (HL),L (the low byte is 0 for both addresses), then
  * fills the rest with LDIR. Functionally identical to clear_playfield ($88E2)
@@ -21012,7 +21014,9 @@ static void clear_screen(chqstate_t *state)
          SCREEN_ATTRIBUTES_ROWBYTES * PLAYFIELD_HEIGHT / 8);
   memset(ADDRTOSCREEN(SCREEN_PLAYFIELD_BITMAP_ADDR), 0,
          SCREEN_BITMAP_ROWBYTES * PLAYFIELD_HEIGHT);
-  update_whole_playfield(state); /* Conv: added */
+  update_whole_playfield_full_width(state); /* Conv: added -- full width so
+                                            * the edge columns lose any
+                                            * loading screen remnants */
 }
 
 /**
