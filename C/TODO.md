@@ -10,15 +10,10 @@
     `edge_graphic_offset`?
   - `road-drawing.md`: bytes 192-255 of the 256-byte road buffer undocumented;
     verge `_X_X_X_X` pattern vs XOR `0x55` in the internals doc
-  - `translation-pitfalls.md`: #25/#38 "(uncommitted)" and #2 missing hashes;
-    check the new #3 Rule line
   - `translation-principles.md`: "use `int` locals" conflicts with `u8`/`s8`
     practice; `switch`-like decrement sequences left as open question
   - `facts.md`: verify turbo refill between stages, wrong-fork 60->95 speed and
-    bonus, stage-clear bonus address, 153 `(SM)` fields count
-  - `stage-format.md`: unclear tunnel lanes line (bit 6 set, bit 7 clear);
-    mention `stage6` test stage?
-  - `stage-text-format.md`: two "28 of 30" counts may measure different things
+    bonus, stage-clear bonus address
   - Line-number refs in docs go stale; cite function names instead?
 
 - Finish zxgame branch work (just merging?)

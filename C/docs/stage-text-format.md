@@ -74,7 +74,7 @@ A well-formed section therefore satisfies
 curvature == height == lanes == 2 x hazards == 2 x leftobjs == 2 x rightobjs
 ```
 
-28 of the 30 sections in the committed stages 1-5 satisfy this exactly. The
+22 of the 24 sections in the committed stages 1-5 satisfy this exactly. The
 compiler rejects any section that does not, naming the per-stream lengths.
 
 The other two are genuine desyncs in the original data, not tool bugs:

@@ -113,7 +113,7 @@ copy-pasting a parallel block, check every variable name against the new
 context. When the Z80 does `LD A,reg` at the start of a block, work out which
 logical value — usually the older one — the block actually needs.
 
-**Commits:** `671feb6`, `aca9cad`, fix ds_attributes A-vs-E bug
+**Commits:** `671feb6`, `aca9cad`, `002cb76`
 
 ---
 
@@ -735,7 +735,7 @@ for the borrow branch. Conversely, before translating
 `LD A,(field); DEC A; RET Z` as `if (--state->field == 0)`, check the skool for
 a matching store; no store means test a copy.
 
-**Commits:** `c8fc5c3`; (uncommitted — `play_engine_or_turbo_sfx_128k` fix)
+**Commits:** `c8fc5c3`, `3180885`
 
 ---
 
@@ -1070,4 +1070,4 @@ functions, grep the skool for every address that writes it — a mutation with n
 corresponding instruction is a fabrication, and a prologue comment that already
 states the field's real cadence is a direct contradiction, not just a hint.
 
-**Commit:** (uncommitted)
+**Commit:** `ae08458`

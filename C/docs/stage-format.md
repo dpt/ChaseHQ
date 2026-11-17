@@ -41,7 +41,8 @@ changes (see `load_stage` in `Main.c`). Separately, `set_up_stage` (also in
 ## `stage_t` — top-level per-stage data
 
 Defined in `Stages.h`, instantiated as `const stage_t stage1` … `stage5` in each
-`Data/Stage*Data.c`.
+`Data/Stage*Data.c`. A sixth, `stage6`, is a port-added test level, built only
+when the `CHQ_ENABLE_TEST_STAGE` CMake option is on.
 
 ```
 stage_t {
@@ -249,7 +250,9 @@ bits 7..0 of lanes_byte:
   all clear                     → 4-lane normal road
   bit 7 set, bit 6 clear        → 3-lane or 3↔4 transition
   bit 7 clear, bit 6 clear, ≠0  → 2-lane or 2↔3 transition
-  bit 6 set, bit 7 clear        → tunnel (entry/body/tail call bits 2..4)
+  bit 6 set, bit 7 clear        → tunnel; bits 2..4 pick the part: none for
+                                  body (0x41), bit 2 for entrance (0x45),
+                                  bits 3 and 4 for exit (0x59)
   bit 6 set, bit 7 set          → forked road (bit 5 set) or dirt track
 ```
 
