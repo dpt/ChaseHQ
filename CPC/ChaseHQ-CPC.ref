@@ -1,0 +1,50 @@
+; Amstrad CPC "Chase H.Q." disassembly
+
+[Config]
+GameDir=ChaseHQ-CPC
+
+[Paths]
+CodeFiles={address:04X}.html
+
+[Game]
+Game=Chase H.Q. (Amstrad CPC)
+StyleSheet=chase-hq.css
+Release=The incomplete Chase H.Q. Amstrad CPC disassembly
+Copyright=&copy; 1988 Taito Corporation &copy; 1989 Ocean Software Ltd. (Chase H.Q.) &copy; 2026 David Thomas (this disassembly)
+
+[PageHeaders]
+GameIndex=The incomplete<>disassembly
+
+[OtherCode:stage-2]
+Source=ChaseHQ-CPC-stage-2.skool
+
+[OtherCode:stage-3]
+Source=ChaseHQ-CPC-stage-3.skool
+
+[OtherCode:stage-4]
+Source=ChaseHQ-CPC-stage-4.skool
+
+[OtherCode:stage-5]
+Source=ChaseHQ-CPC-stage-5.skool
+
+[OtherCode:end-screen]
+Source=ChaseHQ-CPC-end-screen.skool
+
+[OtherCode:speech]
+Source=ChaseHQ-CPC-speech.skool
+
+[Titles]
+stage-2-Index=Stage 2
+stage-3-Index=Stage 3
+stage-4-Index=Stage 4
+stage-5-Index=Stage 5
+end-screen-Index=End screen
+speech-Index=Speech
+
+[Links]
+stage-2-Index=Stage 2
+stage-3-Index=Stage 3
+stage-4-Index=Stage 4
+stage-5-Index=Stage 5
+end-screen-Index=End screen
+speech-Index=Speech
