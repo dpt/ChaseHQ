@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<title>Page not found</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<script>
+// The Spectrum disassembly used to live at the top level. Send old links on.
+var m = location.pathname.match(/^\/ChaseHQ\/(?!(?:speccy|cpc|play)(?:\/|$))(.+)$/);
+if (m)
+  location.replace('/ChaseHQ/speccy/' + m[1] + location.search + location.hash);
+</script>
+</head>
+<body>
+<p>Page not found. Try the <a href="/ChaseHQ/">Chase H.Q. index</a>.</p>
+</body>
+</html>

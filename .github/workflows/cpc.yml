@@ -1,0 +1,28 @@
+on:
+  push:
+    branches: develop
+    paths:
+      - 'CPC/**'
+      - '.github/workflows/cpc.yml'
+  pull_request:
+    branches: develop
+    paths:
+      - 'CPC/**'
+      - '.github/workflows/cpc.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CPC
+    strategy:
+      fail-fast: false
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install SkoolKit
+      run: pip install 'skoolkit>=9.0'
+
+    - name: Build the disassembly
+      run: make all

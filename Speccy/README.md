@@ -13,7 +13,7 @@ Makefile automates fetching the tape, making that snapshot and running SkoolKit.
 Run all `make` commands below from inside `Speccy/`.
 
 The current disassembly output is
-[available here](https://dpt.github.io/ChaseHQ/).
+[available here](https://dpt.github.io/ChaseHQ/speccy/).
 
 See the [sister project README](../C/README.md) for the C rebuild of the game.
 
