@@ -3470,7 +3470,9 @@ void clear_playfield(chqstate_t *state)
   memset(ADDRTOSCREEN(SCREEN_PLAYFIELD_BITMAP_ADDR),
          ________,
          SCREEN_BITMAP_ROWBYTES * PLAYFIELD_HEIGHT);
-  update_whole_playfield(state); /* Conv: added */
+  update_whole_playfield_full_width(state); /* Conv: added -- full width so
+                                            * the edge columns lose any
+                                            * loading screen remnants */
 }
 
 /**
@@ -19377,7 +19379,7 @@ dfr_zoned_scanline: /* $C969: 5-zone fork scanline render */
    * Total = 15 pairs = 30 bytes; scanline is 32 bytes -- the leftmost and
    * rightmost bytes are left untouched here for the marking section below.
    * Conv: PUSH decrements SP before writing, so N pushes fill 2N bytes
-   * before the pointer, not after it (see translation-pitfalls.md #34). */
+   * before the pointer, not after it (see translation-pitfalls.md #21). */
   A_rot_pat = (u8)((af_prime << 1) | (af_prime >> 7));
   /* $CA09/$CA0D EX AF,AF' pair: the RLCA result is banked BACK into A', so
    * the pattern rotates once per scanline (0x55 <-> 0xAA), producing the
@@ -20382,8 +20384,8 @@ static void show_loading_screen(chqstate_t *state)
  * Conv: The relocation loop copies blocks of the loaded game binary between RAM
  *       pages at fixed Z80 addresses ($8014, $83B5, $EA00, $EB00, $EC00). In
  *       the C port these tables are compiled-in constants, so the relocation
- *       block is omitted. Similarly, the stop_the_tape_48k call is a no-op stub
- *       since there is no tape to load.
+ *       block is omitted. stop_the_tape_48k still runs in full (prompt, key
+ *       wait and control menus) although there is no tape to stop.
  */
 static void entry_common(chqstate_t *state, int A_mode_128k, int B_nrelocs)
 {
@@ -21000,7 +21002,7 @@ mdc_have_glyph:
 /**
  * $ECDA: Zero the attribute and bitmap bytes of the playfield area
  *
- * Clears the lower two-thirds of the screen: 512 attribute bytes ($5900–$58FF)
+ * Clears the lower two-thirds of the screen: 512 attribute bytes ($5900–$5AFF)
  * and 4096 bitmap bytes ($4800–$57FF). The Z80 primes HL at the start of each
  * block, writes zero via LD (HL),L (the low byte is 0 for both addresses), then
  * fills the rest with LDIR. Functionally identical to clear_playfield ($88E2)
@@ -21012,7 +21014,9 @@ static void clear_screen(chqstate_t *state)
          SCREEN_ATTRIBUTES_ROWBYTES * PLAYFIELD_HEIGHT / 8);
   memset(ADDRTOSCREEN(SCREEN_PLAYFIELD_BITMAP_ADDR), 0,
          SCREEN_BITMAP_ROWBYTES * PLAYFIELD_HEIGHT);
-  update_whole_playfield(state); /* Conv: added */
+  update_whole_playfield_full_width(state); /* Conv: added -- full width so
+                                            * the edge columns lose any
+                                            * loading screen remnants */
 }
 
 /**
@@ -21596,9 +21600,10 @@ pm_reset_pattern:
   if (state->music.drum_active == 1)
   {
     /* $EF10: JP Z,$EF38 — resume a drum sample suspended by an interrupt,
-     * with position and length still banked in HL'/D'. Conv: unreachable in
-     * C — playdrum_go sees no mid-sample interrupts, always plays to
-     * completion and clears drum_active before returning. */
+     * with position and length still banked in HL'/D'. */
+    playdrum_bank_go(state,
+                     state->music.drum_resume_length,
+                     state->music.drum_resume_ptr);
   }
 
 pm_wait_for_interrupt: /* $EF13 */
@@ -21699,16 +21704,25 @@ static void playdrum_bank_go(chqstate_t *state,
  * Conv: the inter-OUT delay code is modelled as speccy->logtime so the host can
  *       reconstruct the bit timing.
  *
- * Conv: C has no mid-sample interrupts, so the early-return resume path never
- *       triggers and the sample always plays to completion in one call.
+ * Conv: the Z80 polls the interrupt flag after each byte ($EF4E) and returns
+ *       when the 50Hz interrupt has fired, leaving HL'/D' for play_music_48k
+ *       to resume from on its next tick. Drum 1 at speed 8 takes about 2.3
+ *       frames, so this matters: playing it to completion in one call
+ *       stretched that tick and every note after it. The C port has no
+ *       interrupt, so it yields once it has spent a frame's worth of
+ *       T-states, saving position in drum_resume_ptr/drum_resume_length.
+ *       ponytail: the budget is the whole frame; the few hundred T-states the
+ *       music tick and its caller spend first are not deducted.
  */
 static void playdrum_go(chqstate_t *state, int D_length, u8 *HL_data)
 {
   int carry;            /* carry flag used by RLC (carry) */
+  int frame_tstates;    /* T-states spent so far this call (was N/A) */
   int Bdash_iterations; /* inner loop counter: drum_speed ticks per sample byte (was B') */
   int A;                /* speaker output level: port_MASK_EAR or 0 based on sample bit 7 (was A) */
 
-  carry = 0;
+  carry         = 0;
+  frame_tstates = 0;
   for (;;)
   {
     Bdash_iterations = state->music.drum_speed; // aka speed
@@ -21720,17 +21734,25 @@ static void playdrum_go(chqstate_t *state, int D_length, u8 *HL_data)
         A = 0;
       state->speccy->out(state->speccy, port_BORDER_EAR_MIC, A);
       RLC(*HL_data); /* rotate sample byte in place */
-      /* inter-bit cost 15+13+7+4+12+12 (bit-set path) */
-      state->speccy->logtime(state->speccy, 63);
+      /* inter-bit cost: 7+4+12+12+15+13 with JR NZ taken (bit set),
+       * 7+4+12+7+8+15+13 with RES 4,A (bit clear); out() bills the OUT's
+       * own 11 */
+      state->speccy->logtime(state->speccy, A ? 63 : 66);
+      frame_tstates += (A ? 63 : 66) + 11;
     }
     while (--Bdash_iterations > 0);
     HL_data++;
     /* inter-byte cost 6+4+7+13+4+10+7, less the DJNZ not-taken saving */
     state->speccy->logtime(state->speccy, 46);
+    frame_tstates += 46;
     if (--D_length == 0)
       goto pd_end_of_sample;
+    if (frame_tstates >= MUSIC_TICK_48K_TSTATES)
+      break; /* $EF4E-$EF52: the interrupt flag is set */
   }
   // EXX unbank
+  state->music.drum_resume_ptr    = HL_data;
+  state->music.drum_resume_length = D_length;
   return;
 
 pd_end_of_sample:

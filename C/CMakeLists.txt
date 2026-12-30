@@ -57,7 +57,7 @@ option(CHQ_ENABLE_MASKED_VEHICLES "Draw stage vehicle sprites with real silhouet
 include(FetchContent)
 FetchContent_Declare(ZXGame
   GIT_REPOSITORY https://github.com/dpt/ZXGame
-  GIT_TAG 0.1.3)
+  GIT_TAG 0.1.4)
 FetchContent_MakeAvailable(ZXGame)
 
 set(INCLUDE_DIRS include libraries)

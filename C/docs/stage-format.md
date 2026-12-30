@@ -1,9 +1,12 @@
 # Stage / Level In-Memory Format
 
-This document describes how a stage (level) is represented in memory in the C
-port: the top-level `stage_t` struct, the `scenedata_t` read-head, the six
-parallel map byte-streams, and the escape-command protocol that creates forks,
-junctions, and event triggers within those streams.
+This document describes how a stage (level) is held in memory in the C port. It
+covers four things, in this order:
+
+1. the `stage_t` struct that holds everything about one stage
+2. the `scenedata_t` read-head that tracks the car's position in the map
+3. the six parallel map byte-streams that describe the road
+4. the escape commands that create forks and event triggers within those streams
 
 Source files: `C/libraries/ChaseHQ/Data/Stages.h`,
 `C/libraries/ChaseHQ/Data/Stage*Data.c`.
@@ -17,7 +20,7 @@ extern const stage_t *stages[6]; /* [0..4]=game stages, [5]=end-sequence reload 
 ```
 
 `state->wanted_stage_number` is 1-based (`MINSTAGE` = 1, `MAXSTAGE` = 5, plus
-one more value for the end-sequence reload); it indexes the array via
+one more value for the end-sequence reload). It indexes the array as
 `stages[wanted_stage_number - 1]`:
 
 | Index | Content                                                                                 |
@@ -29,8 +32,8 @@ With `CHQ_ENABLE_TEST_STAGE` on, the array grows to `stages[7]`: index 5 becomes
 the port-added `stage6` test level and the end-sequence reload moves to index 6.
 
 `state->stage` is set to `stages[wanted_stage_number - 1]` whenever the stage
-changes (see `load_stage` in `Main.c`); `set_up_stage` (also in `Main.c`)
-separately copies the chosen `scenedata_t` (stage, attract, or escape data) into
+changes (see `load_stage` in `Main.c`). Separately, `set_up_stage` (also in
+`Main.c`) copies the chosen `scenedata_t` (stage, attract or escape data) into
 `state->scenedata`.
 
 ---
@@ -38,7 +41,8 @@ separately copies the chosen `scenedata_t` (stage, attract, or escape data) into
 ## `stage_t` — top-level per-stage data
 
 Defined in `Stages.h`, instantiated as `const stage_t stage1` … `stage5` in each
-`Data/Stage*Data.c`.
+`Data/Stage*Data.c`. A sixth, `stage6`, is a port-added test level, built only
+when the `CHQ_ENABLE_TEST_STAGE` CMake option is on.
 
 ```
 stage_t {
@@ -70,9 +74,9 @@ stage_t {
 
 ### Backdrop
 
-A `BACKDROP_WIDTH × BACKDROP_HEIGHT` (10 × 24 = 240) byte bitmap drawn as the
-sky / scenery strip behind the road. Stored in pixel-row-major order, 10 bytes
-(80 pixels) per row, 24 rows. Each stage has a unique backdrop.
+A `BACKDROP_WIDTH × BACKDROP_HEIGHT` (10 × 24 = 240) byte bitmap, drawn as the
+sky and scenery strip behind the road. It is stored in pixel-row-major order:
+10 bytes (80 pixels) per row, 24 rows. Each stage has its own backdrop.
 
 ### Object tables (`obj_t`)
 
@@ -88,9 +92,9 @@ struct obj {
 };
 ```
 
-The arrays are initialised at index `[-1]` (one element before the start) to
-match the Z80 convention where the handler reads the _preceding_ entry for
-metadata.
+The handler pointers refer to index `[-1]` (one element before the start of the
+array). This matches the Z80 convention, where the handler reads the _preceding_
+entry for metadata.
 
 ---
 
@@ -108,9 +112,9 @@ struct scenedata {
 };
 ```
 
-`state->scenedata` is the _live_ copy that `read_map` and the movement code
-mutate each frame. It is initialised from `stage->stage_data` (or
-`stage->attract_data`) by `set_up_stage`.
+`state->scenedata` is the _live_ copy, which `read_map` and the movement code
+change every frame. `set_up_stage` initialises it from `stage->stage_data` (or
+`stage->attract_data`).
 
 ### `road_pos`
 
@@ -122,9 +126,9 @@ further left, lower values = further right**:
 | `ROAD_RIGHTMOST` | `0x00F5` | rightmost road edge |
 | `ROAD_LEFTMOST`  | `0x0105` | leftmost road edge  |
 
-The value straddles 0x0100 (256) at road centre; the high byte carries the
-left-of-centre bit. Horizontal movement adds/subtracts from `road_pos`; the
-result is clamped to `[ROAD_RIGHTMOST, ROAD_LEFTMOST]`.
+The value straddles 0x0100 (256) at road centre, and the high byte carries the
+left-of-centre bit. Horizontal movement adds to or subtracts from `road_pos`,
+and the result is clamped to `[ROAD_RIGHTMOST, ROAD_LEFTMOST]`.
 
 ### Stream pointers
 
@@ -136,10 +140,11 @@ consumed is `array[0]`.
 
 ## Map streams
 
-Each `scenedata_t` points into six independent byte-streams. They advance in
-lockstep: each call to `read_map` reads one logical entry from each stream and
-writes the decoded result into the 256-byte circular `road_buffer`
-(`state->road_buffer`), which is divided into 32-byte slots:
+Each `scenedata_t` points into six independent byte-streams. Each call to
+`read_map` reads one logical entry from each stream and writes the decoded
+result into the 256-byte circular `road_buffer` (`state->road_buffer`), which is
+divided into 32-byte slots. (The streams do not all tick at the same rate; see
+"The 2:1 rate rule" in `stage-text-format.md`.)
 
 | Slot offset | `ROADBUF_*_OFFSET`         | Stream             |
 | ----------- | -------------------------- | ------------------ |
@@ -151,8 +156,8 @@ writes the decoded result into the 256-byte circular `road_buffer`
 | 5×32 = 160  | `ROADBUF_HAZARDS_OFFSET`   | Hazards / events   |
 
 `state->roadbufptr` is the circular write pointer into `road_buffer`. Each
-frame, the road-drawing code reads from `roadbufptr + ROADBUF_*_OFFSET` to get
-the current road state for each channel.
+frame the road-drawing code reads from `roadbufptr + ROADBUF_*_OFFSET` to get
+the current road state of each stream.
 
 ---
 
@@ -245,7 +250,9 @@ bits 7..0 of lanes_byte:
   all clear                     → 4-lane normal road
   bit 7 set, bit 6 clear        → 3-lane or 3↔4 transition
   bit 7 clear, bit 6 clear, ≠0  → 2-lane or 2↔3 transition
-  bit 6 set, bit 7 clear        → tunnel (entry/body/tail call bits 2..4)
+  bit 6 set, bit 7 clear        → tunnel; bits 2..4 pick the part: none for
+                                  body (0x41), bit 2 for entrance (0x45),
+                                  bits 3 and 4 for exit (0x59)
   bit 6 set, bit 7 set          → forked road (bit 5 set) or dirt track
 ```
 
@@ -260,8 +267,8 @@ bits 7..4  duration D
 bits 3..0  object type ID
 ```
 
-The type ID indexes into the stage's `right_hand_graphics_defs[]` /
-`left_hand_graphics_defs[]` array. Stage 1 object IDs:
+The type ID indexes into the stage's `right_hand_graphics_defs[]` or
+`left_hand_graphics_defs[]` array. These are stage 1's object IDs:
 
 | ID  | Macro                       | Object                            |
 | --- | --------------------------- | --------------------------------- |
@@ -284,7 +291,7 @@ defined once in `Stages.h`).
 
 ### Hazard / event stream
 
-A mix of plain wait bytes and escape command sequences:
+This stream mixes plain wait bytes with escape command sequences:
 
 - **Wait byte** (non-zero, non-escape): `MAP_HAZARD_WAIT(T)` — hold for T frames
   before the next command.
@@ -319,25 +326,29 @@ All sequences begin with `MAP_ESC` (0x00). The command code follows immediately.
 | 17   | `MAP_CMD_HELI_TURN_L`         | —                     | Helicopter turns left (`helicopter_control` = 3)           |
 | 18   | `MAP_CMD_HELI_TURN_R`         | —                     | Helicopter turns right (`helicopter_control` = 4)          |
 
-Commands 3 to 9 are not distinct actions: each latches
+Commands 3 to 9 are not separate actions. Each one latches
 `rm.hazard_byte = code − 3` (`$C02C`), and that byte is stamped into the road
 buffer for every slice until the next such command. `spawn_hazards` (`$AB9A`)
-decodes it — 1/2/3 place one obstacle left, one right, or a pair, using the
-stage's light hittable object (`addrof_hittable_objects[0]`, the tumbleweed on
-the stage 1 and 3 dirt track); 4/5/6 are the same three placements using the
-heavy one (`addrof_hittable_objects[1]`, the barrier). Stages 2 and 5 set both
-table entries to the same sprite, so there the two triples differ only in the
-pair spacing.
+decodes it:
+
+- 1, 2 and 3 place one obstacle on the left, one on the right or a pair. They
+  use the stage's light hittable object (`addrof_hittable_objects[0]`, the
+  tumbleweed on the stage 1 and 3 dirt track).
+- 4, 5 and 6 are the same three placements using the heavy object
+  (`addrof_hittable_objects[1]`, the barrier).
+
+Stages 2 and 5 set both table entries to the same sprite, so there the two
+triples differ only in the pair spacing.
 
 ### Fork / split protocol
 
-`MAP_CMD_SPLIT` appears in all six streams simultaneously (at the same logical
-position). It carries two addresses: one for the left branch, one for the right.
-`MAP_CMD_FORK_END` terminates each branch; after both branches rejoin the
+`MAP_CMD_SPLIT` appears in all six streams at the same logical position. It
+carries two addresses: one for the left branch and one for the right.
+`MAP_CMD_FORK_END` terminates each branch. After the branches rejoin, the
 streams continue with the content that follows `FORK_END`.
 
-In the C port the Z80 addresses in `GOTO` and `SPLIT` are resolved to C pointers
-via a per-stage `lookup_map_goto()` function (e.g.
+In the C port, a per-stage `lookup_map_goto()` function resolves the Z80
+addresses in `GOTO` and `SPLIT` to C pointers (for example
 `stage1_lookup_map_goto(state, z80)` in `Stage1Data.c`).
 
 ---
@@ -353,8 +364,9 @@ stretchy_t   { type, set }                       // perspective-scaled object ro
 hittable_t   { width, bitmaps }                  // hazard sprite + hit width
 ```
 
-`SPRITE_FRAMES` (6) is the number of distance LODs / animation frames per sprite
-sequence. `BITMAPFLAG_MASKED` and `BITMAPFLAG_FLIPPED` control draw mode.
+`SPRITE_FRAMES` (6) is the number of distance LODs (or animation frames) per
+sprite sequence. `BITMAPFLAG_MASKED` and `BITMAPFLAG_FLIPPED` control the draw
+mode.
 
 `stretchy_t.type` constants (`STRETCHY_TYPE_*`) select the scaling percentage
 applied to the perspective height at each depth level (100%, 75%, 150%, etc.);

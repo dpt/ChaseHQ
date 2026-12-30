@@ -44,11 +44,16 @@ static uint8_t fake_in(zxspectrum_t *s, uint16_t addr)
   return 0xFF; /* all keys unpressed */
 }
 
+/* T-states the engine has billed: logtime durations plus 11 per OUT, as the
+ * real facade's out() bills. */
+static long g_tstates;
+
 static void fake_out(zxspectrum_t *s, uint16_t addr, uint8_t byte)
 {
   NOT_USED(s);
   NOT_USED(addr);
   NOT_USED(byte);
+  g_tstates += 11;
 }
 
 static void fake_draw(zxspectrum_t *s, const zxbox_t *dirty)
@@ -86,7 +91,7 @@ static int fake_sleep(zxspectrum_t *s, int ticks)
 static void fake_logtime(zxspectrum_t *s, int duration)
 {
   NOT_USED(s);
-  NOT_USED(duration);
+  g_tstates += duration;
 }
 
 static zxspectrum_t g_speccy;
@@ -1358,6 +1363,9 @@ static void test_play_music_48k_paces_every_tick(void)
 {
   chqstate_t *state;
   int         tick;
+  long        before;
+  const u8   *resume_ptr;
+  int         yields;
 
   state = chq_create(&g_speccy);
   assert(state != NULL);
@@ -1365,13 +1373,28 @@ static void test_play_music_48k_paces_every_tick(void)
   chq_test_reset_music(state);
 
   g_sleep_count = 0;
+  yields        = 0;
   for (tick = 0; tick < 500; tick++)
+  {
+    before     = g_tstates;
+    resume_ptr = state->music.drum_resume_ptr;
     chq_test_play_music_48k(state);
+    /* The frame interrupt cuts a drum short ($EF4E), so a tick that leaves
+     * the drum mid-sample spent at most a frame plus the byte in flight (31
+     * bits at 77 T-states plus 46). Noise bursts ignore the interrupt -- the
+     * RET C at $F0F7 is dead code -- so their ticks may run longer. */
+    if (state->music.drum_active && state->music.drum_resume_ptr != resume_ptr)
+    {
+      yields++;
+      assert(g_tstates - before <= MUSIC_TICK_48K_TSTATES + 31 * 77 + 46);
+    }
+  }
   assert(g_sleep_count == 500);
+  assert(yields > 0); /* drum 1 at speed 8 spans about 2.3 frames */
 
   chq_destroy(state);
 
-  printf("PASS  play_music_48k: every tick sleeps exactly once\n");
+  printf("PASS  play_music_48k: every tick sleeps once and drums resume\n");
 }
 
 /*

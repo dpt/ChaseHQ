@@ -46,6 +46,7 @@ Emscripten/WebAssembly build of the SDL3 app.
 - [Hacker News discussion about the game's loader](https://news.ycombinator.com/item?id=8850193)
 - [Play the original Chase H.Q. online via QAOP](http://torinak.com/qaop#!chasehq)
 - [Lou's Pseudo 3D Page](https://www.extentofthejam.com/pseudo/index.html)
+- [Chase H.Q. for the BBC Micro, ported from the Amstrad CPC version](https://github.com/waitingforvsync/chasehq-beeb)
 
 ## Related
 

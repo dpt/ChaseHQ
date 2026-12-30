@@ -1,9 +1,41 @@
 # Z80 → C Translation Pitfalls
 
 Recurring mistakes encountered porting Chase H.Q. from Z80 to C. Each entry
-gives the root cause, the bugs it caused, and the rule that prevents it. Numbers
-are stable — CLAUDE.md and the tests cite them — so merged entries keep their
-heading as a pointer.
+gives the root cause, the bugs it caused and the rule that prevents it. Numbers
+are stable — CLAUDE.md, the tests and code comments cite them — so merged
+entries keep their heading as a pointer.
+
+## Why these mistakes happen
+
+Almost every entry below comes from one of five differences between the Z80 and
+C. It helps to keep them in mind while reading:
+
+1. **Width and wrapping.** A Z80 register holds 8 or 16 bits and wraps silently.
+   A C `int` holds more and does not (entries 1, 8, 11, 16, 34).
+2. **Flags.** The Z80 branches on Carry, Zero and Sign flags left behind by the
+   previous instruction. C has no flags, so each branch must be rebuilt from
+   operands, and the Z80's rules for which flag a branch tests are easy to
+   misread (entries 8, 18, 19, 20, 23).
+3. **Registers are reused.** One register holds several unrelated values over
+   the length of a routine, and a C local named after it inherits the confusion
+   (entries 2, 6, 23, 24).
+4. **Addresses, not objects.** The Z80 sees flat memory: pages, tables based at
+   `base − k` and pointers that run past the end of one table into the next. C
+   sees typed arrays with strides (entries 4, 5, 12, 13, 17, 29).
+5. **Code that is also data.** `PUSH` and `POP` through SP, self-modified `JR`
+   offsets and shadow registers move data in ways that look nothing like an
+   assignment (entries 3, 21, 23, 27, 30, 31, 36).
+
+The remaining entries cover constants, tooling and process (9, 10, 14, 15, 26,
+35, 37, 38).
+
+## How to read an entry
+
+- **Root cause** is the Z80 behaviour that the C translation got wrong.
+- **Bugs** lists real cases, with the function and Z80 address where known.
+- **Rule** is what to do instead.
+- Hashes in **Commit(s)** are the fixes, so `git show <hash>` gives the full
+  diff.
 
 ---
 
@@ -28,11 +60,11 @@ different width:
   declare the field `s8`. The bit-7 conditional idiom is error-prone; the cast
   is always correct. (`1618e23`)
 - **`u16` field loaded into a wider type (was 28).** The store wraps correctly
-  mod 65536, the load loses the sign: −6 arrives as 65530. During a fork,
+  mod 65536, but the load loses the sign: −6 arrives as 65530. During a fork,
   `layout_road` sets `road_pos = road_pos ± fork_distance`, which legitimately
-  goes negative once `fork_distance` (+16 per spawning frame) exceeds it;
-  `build_curve_table` reloaded ~65530 and the geometry blew up — assert in
-  `build_curve_table_fill` in debug, garbage road or a seize in release. This
+  goes negative once `fork_distance` (+16 per spawning frame) exceeds it.
+  `build_curve_table` then reloaded ~65530 and the geometry blew up: an assert
+  in `build_curve_table_fill` in debug, garbage road or a seize in release. This
   was the long-standing "forks seize the game up" bug. Contributing cause: the
   fork-distance delta at `$BAD0–$BADE` dropped the `AND $0F` at `$BAD7`, so the
   per-frame delta was −256..−1 instead of −16..−1. Fix: `(s16)` at all three
@@ -55,10 +87,12 @@ readers — one unsigned load re-introduces the bug.
 
 **Root cause:** Z80 reuses A (and others) for different logical values within
 one function, and the C port names locals after the register, so one name
-silently means different things at different points. Two shapes: a later
-instruction clobbers the register before the comparison that wanted the old
-value, and `LD A,reg` deliberately swaps an _older_ value back in right before a
-computation.
+silently means different things at different points. Two shapes:
+
+- A later instruction clobbers the register before the comparison that wanted
+  the old value.
+- `LD A,reg` deliberately swaps an _older_ value back in right before a
+  computation.
 
 **Bugs:**
 
@@ -79,15 +113,16 @@ copy-pasting a parallel block, check every variable name against the new
 context. When the Z80 does `LD A,reg` at the start of a block, work out which
 logical value — usually the older one — the block actually needs.
 
-**Commits:** `671feb6`, `aca9cad`, fix ds_attributes A-vs-E bug
+**Commits:** `671feb6`, `aca9cad`, `002cb76`
 
 ---
 
 ## 3. Missing or wrong initialisation
 
-**Root cause:** The Z80 starts in a known state from preceding code.
-`chq_initialise()` must set every field that is not zero, especially SM
-(self-modifying instruction) operands.
+**Root cause:** The Z80 starts each routine in a state left by preceding code,
+so nothing looks uninitialised. In C, `calloc` supplies zero, which is not
+always the right default. `chq_initialise()` must set every field that is not
+zero, especially SM (self-modifying instruction) operands.
 
 **Bugs:**
 
@@ -109,6 +144,10 @@ logical value — usually the older one — the block actually needs.
 - `flipped[]` never built: `bootstrap()` builds it, and the `RUN_FULL_GAME=0`
   path bypasses bootstrap — all flipped sprites black. (`0f8059d`)
 - Stage not loaded before attract mode: `state->stage` was NULL. (`e5d8845`)
+
+**Rule:** For every field the Z80 relies on being set before a routine runs,
+find where it is set and make sure the C does the same on every entry path
+(including the `RUN_FULL_GAME=0` path that skips `bootstrap()`).
 
 ---
 
@@ -154,10 +193,12 @@ pointer-to-array form.
 
 ## 6. Mutating the wrong operand — value vs. pointer, assign vs. accumulate
 
-**Root cause:** Two slips that change the wrong thing. `ADD A,IXl; LD IXl,A`
-accumulates across iterations, so plain assignment discards the running total.
-`LD A,(HL); DEC HL` reads the byte then moves the pointer — folding the
-adjustment into the value edits the wrong object.
+**Root cause:** Two slips that change the wrong thing:
+
+- `ADD A,IXl; LD IXl,A` accumulates across iterations, so plain assignment
+  discards the running total.
+- `LD A,(HL); DEC HL` reads the byte then moves the pointer. Folding the
+  adjustment into the value edits the wrong object.
 
 **Bugs:**
 
@@ -177,12 +218,16 @@ the related question of _when_ a computed result is stored back.
 
 ## 7. Macro used as expression, not statement
 
-A macro defined as a pure expression (`((base)[...])`) has no side effect, so
-using it as a statement discards the result. `WRAPPING(ptr, delta, base)`
-returned a new pointer but never assigned it back: every `WRAPPINGINCREMENT` in
-`build_height_table` was a no-op, `height_table[1..21]` was never filled and
-`dr_read_lanes` got a garbage IX pointer (SIGSEGV). Fix: assign in place —
-`((ptr) = &(base)[...])`.
+**Root cause:** A macro defined as a pure expression (`((base)[...])`) has no
+side effect, so using it as a statement discards the result.
+
+**Bug:** `WRAPPING(ptr, delta, base)` returned a new pointer but never assigned
+it back. Every `WRAPPINGINCREMENT` in `build_height_table` was a no-op,
+`height_table[1..21]` was never filled and `dr_read_lanes` got a garbage IX
+pointer (SIGSEGV). Fix: assign in place — `((ptr) = &(base)[...])`.
+
+**Rule:** A macro that stands for an instruction with a side effect (such as
+`INC HL`) must assign back to its argument.
 
 **Commit:** `0de89a6`
 
@@ -227,8 +272,11 @@ mistranslation are common:
   `if (A + E <= 255) return; A += E;`.
 - `draw_overhead` (`$90D4–$90D5`, `ADD A,C; JR C`): `if ((s8)A >= 0)` skipped
   the span-width computation for sums in [128, 255].
-- `advance_hazard` (`$ADCD–$ADD1`): `C_dist` declared `int`, so
-  `if (C_dist < IXhazard->distance)` was always false. Fix: `if (C_dist > 255)`.
+- `advance_hazard` (`$ADCD–$ADD1`): `ADD A,C` sets carry when
+  `C + IX[1]` overflows, and `$ADDB JR NC` tests it. The C detected the carry
+  with the u8 wrap test `if (C_dist < IXhazard->distance)`, but `C_dist` was
+  declared `int`, so the sum never wrapped and the test was always false. Fix:
+  test the overflow directly, `if (C_dist > 255)`.
 
 **Rule:** For subtraction use a direct unsigned comparison (`if (L < E)`), never
 `(s8)` or `& 0x80`. For addition, add first and test the sum against 255 — in
@@ -251,8 +299,8 @@ initialised to `3` instead of `$60` (96). See 14 for the loop-count variant.
 
 ## 10. Boolean convention inverted
 
-Some draw functions use 0 = is-flipped, 1 = not-flipped; passing a raw multi-bit
-flags field where a strict boolean is expected inverts both branches.
+Some draw functions use 0 = is-flipped, 1 = not-flipped, so passing a raw
+multi-bit flags field where a strict boolean is expected inverts both branches.
 `draw_object_930e_entrypt` passed `flags >> 1` as `zero_flipped`, taking every
 draw path in the wrong order. Fix: derive the boolean explicitly —
 `zero_flipped = (flags & MASK) ? 0 : 1`.
@@ -263,8 +311,8 @@ draw path in the wrong order. Fix: derive the boolean explicitly —
 
 ## 11. `>> 8` on a `u8` is always 0
 
-A `u8` promoted to `int` and shifted right 8 is zero; the shift was meant to
-reach a second packed byte.
+A `u8` promoted to `int` and shifted right 8 is zero. In both cases below the
+shift was meant to reach a second packed byte.
 
 - `plot_sprite_flipped_even`: `*src++ >> 8` blanked half the flipped pixels.
   Fix: two separate `flip_table[*src++]` calls.
@@ -279,8 +327,9 @@ reach a second packed byte.
 
 ## 12. Wrong array layout — `$E4xx` page
 
-The Z80 treats a 256-byte page as one flat space; splitting it into
-separately-based arrays breaks accesses that straddle the implicit boundary.
+The Z80 treats a 256-byte page as one flat space. Splitting it into
+separately-based arrays breaks any access that straddles the implicit boundary.
+
 `edge_markings` started at `$E410` while all sites subtracted `$E400`, so the
 maximum index (0xCC) overran the 192-byte array, and lane markings sat in a
 separate array needing different arithmetic. Fix: one 256-byte array for the
@@ -295,10 +344,13 @@ subtracting `$E400`.
 
 `addr_to_xpos(state, H, L)` computes `base[L / 2]`, rounding odd low bytes down
 — it returns the even (position) byte of a D:E pair, not the odd byte HL pointed
-at. In `dr_fill_left_stripe`, `Lrow` starts at `0xFF` and decrements by 2
-(always odd), so `if (*HL == 0)` tested the position byte and every marking was
-skipped. Secondary error: after `Lrow--` the position byte is `HL[-1]`, not
-`*HL`. Fix: `(u8 *)hi_to_xpostab(state, H) + Lrow` for an exact byte pointer.
+at.
+
+In `dr_fill_left_stripe`, `Lrow` starts at `0xFF` and decrements by 2 (always
+odd), so `if (*HL == 0)` tested the position byte and every marking was skipped.
+Secondary error: after `Lrow--` the position byte is `HL[-1]`, not `*HL`.
+
+Fix: `(u8 *)hi_to_xpostab(state, H) + Lrow` for an exact byte pointer.
 
 **Commit:** `ce4836e`
 
@@ -308,10 +360,13 @@ skipped. Secondary error: after `Lrow--` the position byte is `HL[-1]`, not
 
 `LD B,$16` is 22 decimal. Under-counting a fill loop leaves trailing slots
 stale, and a later `+=` pass over the full range then grows them unboundedly.
-`build_curve_table` used `B = 20`, so `curvature_table[20..21]` were never
-freshly written and slot 20 grew by 3 every frame, cycling every ~85 frames
-(~1.7s) and making the road near the horizon dance left-right. Fix: `B = 22`;
-convert hex loop counts to decimal explicitly and note the source address.
+
+`build_curve_table` used `B = 20`, so `curvature_table[20..21]` were never freshly
+written and slot 20 grew by 3 every frame, cycling every ~85 frames (~1.7s) and
+making the road near the horizon dance left-right. Fix: `B = 22`.
+
+**Rule:** Convert hex loop counts to decimal explicitly and note the source
+address.
 
 **Commit:** `b11b3f5`
 
@@ -319,14 +374,16 @@ convert hex loop counts to decimal explicitly and note the source address.
 
 ## 15. Keydef array ordering — sentinel-shift reverses bit positions
 
-`keyscan_keydefs` accumulates key states into `Estopbit` by repeated `RL E` from
-a single sentinel bit, so after 8 shifts `keydefs[0]` lands in bit 7 (scanned
-first) and `keydefs[7]` in bit 0. `USERINPUTFLAG_*` follows `QPBFUDLR` (bit 7 =
-QUIT … bit 0 = RIGHT), so the array must be QUIT-first. It was initialised
-RIGHT-first, mapping every key action to the wrong input (P/RIGHT read as QUIT,
-and so on); Kempston mode was unaffected because it sets register bits directly.
-`ks_common` (`$A0FB`)'s `AND $03; CP $03` / `AND $0C; CP $0C`
-simultaneous-direction checks confirm the expected layout.
+**Root cause:** `keyscan_keydefs` accumulates key states into `Estopbit` by
+repeated `RL E` from a single sentinel bit. After 8 shifts `keydefs[0]` (scanned
+first) lands in bit 7 and `keydefs[7]` in bit 0. `USERINPUTFLAG_*` follows
+`QPBFUDLR` (bit 7 = QUIT … bit 0 = RIGHT), so the array must be QUIT-first.
+
+**Bug:** The array was initialised RIGHT-first, mapping every key action to the
+wrong input (P/RIGHT read as QUIT, and so on). Kempston mode was unaffected
+because it sets register bits directly. `ks_common` (`$A0FB`)'s
+`AND $03; CP $03` / `AND $0C; CP $0C` simultaneous-direction checks confirm the
+expected layout.
 
 **Fix:** Descending flag order — QUIT at index 0 (bit 7) down to RIGHT at
 index 7. Use physical-order constants (`KEYDEF_QUIT`, …) as indices, not
@@ -342,7 +399,7 @@ slots `keydefs[0..2]` (QUIT, PAUSE, TURBO → bits 7/6/5 after
 does not.
 
 - `NEG` of 254 gives 2 on the Z80, −254 in C.
-- `ADD`/`SUB` do not wrap at 256.
+- `ADD`/`SUB` wrap at 256 on the Z80; in C they do not.
 - `CPL` complements 8 bits; C `~` complements the promoted `int`, so `~0x40` is
   −65, not `$BF`, and any comparison against a `u8` then succeeds
   unconditionally.
@@ -381,8 +438,8 @@ does not.
   and no retire was due.
 
 **Rule:** Cast the result of any 8-bit-wrapping op straight back to `u8`
-(`(u8)(-A)`, `(u8)(a+b)`, `0xFF ^ x` for `CPL`); sign-extend by casting the low
-byte through `(s8)`/`(s16)`, never by OR-ing in `0xFFnn`; re-mask accumulators
+(`(u8)(-A)`, `(u8)(a+b)`, `0xFF ^ x` for `CPL`). Sign-extend by casting the low
+byte through `(s8)`/`(s16)`, never by OR-ing in `0xFFnn`. Re-mask accumulators
 at loop boundaries as well as inside the body. For an `INC A;…;JP NZ` loop, drop
 the `--` from the condition — `u8` wrap to 0 terminates it:
 `do { … A += n; } while (A != 0);`.
@@ -405,7 +462,10 @@ computed landing offset, not from the loop variable's face value.
   entries, index 0 = `&stage1` (pregame), 1–5 = `&stage1`–`&stage5`, 6 =
   `&stage5` (end-sequence backstop). Whenever `load_stage` indexes
   `stages[wanted]`, confirm the maximum reachable `wanted`, including
-  end-of-game transitions.
+  end-of-game transitions. Since `315e0e4` the pregame entry is gone:
+  `load_stage` reads `stages[wanted - 1]`, so index 0 = `&stage1`, the last
+  entry is the `&stage5` end-sequence backstop and `&stage6` sits before it
+  only when `CHQ_ENABLE_TEST_STAGE` is on.
 - `car_jump_params` (`$B059`): the Z80 forms `HL = $B057 + 2A` — base minus 2,
   so 1-indexed A lands on pair A−1. The C used `(Adiff * 2) − 1`, always odd and
   misaligned into the second half of each pair, for `(Adiff − 1) * 2`. `Adiff`
@@ -422,9 +482,9 @@ computed landing offset, not from the loop variable's face value.
 
 ## 18. `JR Z` / `JR NZ` / `RET Z` / `RET NZ` — branch polarity inverted
 
-**Root cause:** `JR NZ,label` means _act if non-zero_, so the code that runs
-when the jump is skipped runs on the opposite condition to what the mnemonic
-suggests at a glance.
+**Root cause:** `JR NZ,label` jumps when the value is non-zero, so the code
+after it runs on the opposite condition to what the mnemonic suggests at a
+glance.
 
 **Bugs:**
 
@@ -451,11 +511,12 @@ do not fold the middle exits into the default.
 
 `SBC HL,DE` takes carry as borrow input, so in a sequence the first `SBC`'s
 carry output feeds the second. Writing the second as plain `-=` leaves `carry`
-stuck at the first test's result. `handle_perp_caught` (`hpc_move_perp`)
-computed `carry = (HLroadpos < ROAD_LEFTMOST)` then did
-`HLroadpos -= ROAD_RIGHTMOST` without updating it, making the LEFT input
-unconditional and the centre-zone branch dead code. Recompute after every
-subtraction the Z80 models as `SBC`:
+stuck at the first test's result.
+
+`handle_perp_caught` (`hpc_move_perp`) computed
+`carry = (HLroadpos < ROAD_LEFTMOST)` then did `HLroadpos -= ROAD_RIGHTMOST`
+without updating it, making the LEFT input unconditional and the centre-zone
+branch dead code. Recompute after every subtraction the Z80 models as `SBC`:
 
 ```c
 HLroadpos -= ROAD_RIGHTMOST;
@@ -557,7 +618,7 @@ backdrop could only scroll rightward.
 
 **Wrong variable compared after an odd number of swaps.** In
 `draw_road_lanes_change` (`$C357`/`$C3CA`) the distance (IYl) and the masked
-lane flags ping-pong through A/A'; the path to each far-boundary branch passes
+lane flags ping-pong through A/A'. The path to each far-boundary branch passes
 `$C2EE`, `$C30A`/`$C37E` and a third EX at the branch itself, so the `CP $04`
 there tests the _lane flags_. The C tested `A_dist != 4` — correct
 `// EX AF,AF'` comments, wrong variable read — so the angled transition piece
@@ -569,11 +630,15 @@ actual path to the comparison.
 reads run on a shadow L′ reloaded from main L each scanline pass
 (`$C96D LD A,L; EXX; LD L,A`), so boundary 4's `DEC L` (`$C9F0`) and the
 zero-fill path's `LD HL,$0000` (`$C937`, the PUSH fill _value_) touch only the
-shadow. Sharing one `L` meant the zero-fill zeroed the main row index,
-scrambling every zone and marking read for the rest of the frame, and boundary
-4's `L--` flipped the row parity for all subsequent rows once the fork-right
-table came on-screen — boundary reads then read s16 low bytes as flag bytes, the
-zones collapsed to full-width verge and the road vanished towards the horizon.
+shadow. Sharing one `L` had two effects:
+
+- The zero-fill zeroed the main row index, scrambling every zone and marking
+  read for the rest of the frame.
+- Boundary 4's `L--` flipped the row parity for all subsequent rows once the
+  fork-right table came on-screen. Boundary reads then read s16 low bytes as
+  flag bytes, the zones collapsed to full-width verge and the road vanished
+  towards the horizon.
+
 The first fix converted three of the four boundary reads by exact-string
 matching; the fourth survived because its comment differed. (`5ebc74b`,
 `9fe8daa`)
@@ -584,13 +649,14 @@ byte is stored in `chqstate_t`. `move_hero_car` banks `BCcount_scaled` at
 `$B296`; `scroll_horizon` unbanks it at `$B854` to pick one of four
 `horizon_table` rows for the curve x-scroll rate. The C treated the value as
 unknowable (`Adash = 0`), reaching only two of the four rows and producing a
-periodic stutter on curves. Fix: `state->shadow.curvature_scroll`, written at
-the bank site and read at the unbank site — after confirming from the skool that
-nothing on the path between them (`spawn_cars`, `cycle_counters`,
-`play_engine_or_siren_sfx_hook`, `build_height_table`) executes `EX AF,AF'`
-itself. Before writing off a cross-function shadow read as "approximate with 0",
-do that grep: if nothing intervenes, the value is exact, not approximate.
-(`965b026`)
+periodic stutter on curves.
+
+Fix: `state->shadow.curvature_scroll`, written at the bank site and read at the
+unbank site — after confirming from the skool that nothing on the path between
+them (`spawn_cars`, `cycle_counters`, `play_engine_or_siren_sfx_hook`,
+`build_height_table`) executes `EX AF,AF'` itself. Before writing off a
+cross-function shadow read as "approximate with 0", do that grep: if nothing
+intervenes, the value is exact, not approximate. (`965b026`)
 
 **Commits:** `2330649`, `0e42e15`, `1e7d3ff`, `ee6845d`, `5ebc74b`, `9fe8daa`,
 `965b026`
@@ -669,7 +735,7 @@ for the borrow branch. Conversely, before translating
 `LD A,(field); DEC A; RET Z` as `if (--state->field == 0)`, check the skool for
 a matching store; no store means test a copy.
 
-**Commits:** `c8fc5c3`; (uncommitted — `play_engine_or_turbo_sfx_128k` fix)
+**Commits:** `c8fc5c3`, `3180885`
 
 ---
 
@@ -679,7 +745,7 @@ a matching store; no store means test a copy.
 closer" — had three independent causes in and around `draw_object_clipped`. Each
 fix was individually correct against the skool and individually insufficient.
 
-- **`prev_buf_row()`** (`Main.c:595`) applied the back-buffer marker
+- **`prev_buf_row()`** (`Main.c`) applied the back-buffer marker
   compensation (`backbuf += 0x1000`) whenever the row-group field wrapped. The
   skool (`$B759–$B769`) applies it only when the following `RRRC` subtraction
   does _not_ borrow (`JR C,$B71C` skips it). Fix: compute the subtraction first,
@@ -730,8 +796,8 @@ middle of the next one.
 - The second-phase loop (`$C287`) and far-wall loop (`$C2C1`) look structurally
   identical to the first but contain **no jump table**: 15 unconditional
   `PUSH`es, a full-width fill every row. The C copied the first loop's
-  `dt.fill_start_left` gating into both, drawing partial bands, or nothing when the
-  stored index was 16.
+  `dt.fill_start_left` gating into both, drawing partial bands, or nothing when
+  the stored index was 16.
 
 **Rule:** For every value the code can store into a jump-table `JR` operand,
 compute the landing address by hand and read what executes from there, including
@@ -972,13 +1038,14 @@ several with carry clear, before repeating. Translating the toggle as
 N-consecutive-frames-on/N-off square wave into a 1-frame alternation, N times
 too fast.
 
-`hiscore.draw_erase_toggle` (real `$C58D`, seeded from the `$C580` ROM template
-= `0xF0`) is `RLC`'d once per frame in `redraw_name_frame`/`name_entry_frame`;
-`JR C` selects erase, fallthrough selects draw. `0xF0` rotated gives four
-consecutive carry-set frames then four carry-clear, an 8-frame (~6.25Hz) cycle.
-The C port used `draw_erase_toggle ^= 1` seeded to `0`, alternating every frame
-(~25Hz) — the confirmed name-row text flickered four times faster than the
-original, audible against Fuse's visibly slower pulse. Fix: rotate the byte
+`hiscore.draw_erase_toggle` (real `$C58D`, seeded from the `$C580` original
+template = `0xF0`) is `RLC`'d once per frame in
+`redraw_name_frame`/`name_entry_frame`; `JR C` selects erase, fallthrough
+selects draw. `0xF0` rotated gives four consecutive carry-set frames then four
+carry-clear, an 8-frame (~6.25Hz) cycle. The C port used
+`draw_erase_toggle ^= 1` seeded to `0`, alternating every frame (~25Hz) — the
+confirmed name-row text flickered four times faster than the original, audible
+against Fuse's visibly slower pulse. Fix: rotate the byte
 (`(toggle << 1) | (toggle >> 7)`) and read bit 0 as carry, seeded `0xF0`,
 mirroring `flash_phase_a`'s already-correct treatment in the same file.
 
@@ -1003,4 +1070,4 @@ functions, grep the skool for every address that writes it — a mutation with n
 corresponding instruction is a fabrication, and a prologue comment that already
 states the field's real cadence is a direct contradiction, not just a hint.
 
-**Commit:** (uncommitted)
+**Commit:** `ae08458`

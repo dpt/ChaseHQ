@@ -407,7 +407,8 @@ OBJ_DEF_RE = re.compile(r"#define\s+MAP_OBJ_(?:S(\d+)_)?(\w+)_VAL\s*\(?(\d+)\)?"
 # block there.
 COMMON_OBJ_NAMES = {"NONE", "TUNNEL_LIGHT", "SHORT_POLE"}
 GOTO_TABLE_RE = re.compile(
-    r"static\s+const\s+struct\s*\{[^}]*\}\s*\w*_map_goto_table\s*\[\s*\]\s*=\s*\{(.*?)\n\};",
+    r"(?:static\s+)?const\s+(?:struct\s*\{[^}]*\}|map_goto_entry_t)\s*"
+    r"\w*_map_goto_table\s*\[\s*\d*\s*\]\s*=\s*\{(.*?)\n\};",
     re.S,
 )
 GOTO_ROW_RE = re.compile(r"\{\s*([\w+ ]+?)\s*,\s*&(\w+)\s*\[")

@@ -9,8 +9,8 @@ This is a disassembly and C port of the ZX Spectrum 128K game "Chase H.Q." by
 Ocean Software. The project has two parallel strands: reverse engineering via
 SkoolKit, and a faithful C reimplementation of the game logic.
 
-Known rough edges (48K drum timing, highscore-entry bugs, sound-effect gaps) are
-tracked in `C/TODO.md` — check it before assuming an issue is new.
+Known rough edges are tracked in `C/TODO.md` — check it before assuming an
+issue is new.
 
 ## Building
 
@@ -101,23 +101,27 @@ When adding a new test hook, add the wrapper to `Main.c` and declare it in
 
 ### Source layout
 
-- `C/include/<Module>/`: public headers (the interface other modules or the app
-  consume) — `C99/Types.h`, `ZXSpectrum/*.h` (all but `Screen.h`),
-  `ChaseHQ/ChaseHQ.h`
-- `C/libraries/<Module>/`: sources and internal-only headers
-  - `libraries/ZXSpectrum/`: ZX facade implementation, plus `Screen.h`
-    (internal)
-  - `libraries/ChaseHQ/Engine/`: game code (`Main.c`, `Bank3.c`, `Bank3.h`,
-    `Bank3State.h`, `Bank7.c`, `Bank7.h`, `Create.c`, `State.h`, `Internal.h`,
-    `Tests.h`, `Types.h`)
-  - `libraries/ChaseHQ/Data/`: read-only stage/sound tables (`Stages.*`,
-    `Stage{1-6}Data.*`, `CommonData.*`, `SoundSamples.*`, `LoadingScreen.*`)
-- `C/apps/sdl3/` and `C/Tests/`: app entry points (SDL3 host) and the test driver, not modules themselves
+- `C/include/ChaseHQ/`: public headers — `ChaseHQ.h` (the `chq_*` API) and
+  `GameOps.h` (`chq_game_ops`, the game as ZXGame front-ends see it)
+- `C/libraries/ChaseHQ/`: sources and internal-only headers
+  - `Engine/`: game code (`Main.c`, `Bank3.c`, `Bank3.h`, `Bank3State.h`,
+    `Bank7.c`, `Bank7.h`, `Bank7State.h`, `Create.c`, `GameOps.c`, `State.h`,
+    `Internal.h`, `Tests.h`, `Types.h`)
+  - `Data/`: read-only stage/sound tables (`Stages.*`, `Stage{1-6}Data.*`,
+    `CommonData.*`, `SoundSamples.*`, `LoadingScreen.*`)
+- `C/apps/{sdl3,macos,riscos}/` and `C/Tests/`: app entry points and the test
+  driver, not modules themselves
+- ZXGame (fetched by CMake from `github.com/dpt/ZXGame`, sources under
+  `<build>/_deps/zxgame-src/`): the virtual Spectrum (`src/ZXSpectrum/`), its
+  headers (`include/C99/Types.h`, `include/ZXSpectrum/*.h` including
+  `Pixels.h`, `include/ZXGame/Game.h`) and the front-ends (`hosts/sdl3`,
+  `hosts/macos`, `hosts/riscos`, `hosts/headless`, `hosts/windows`)
 
 ### Entry point and lifecycle
 
-`C/apps/sdl3/SDLMain.c` owns the SDL window and a dedicated game thread. The
-runtime lifecycle is:
+`C/apps/sdl3/Main.c` is one line: it hands `chq_game_ops` to
+`zxgame_sdl3_main()`. ZXGame's SDL3 host (`hosts/sdl3/SDLHost.c`) owns the
+window and a dedicated game thread. The runtime lifecycle is:
 
 ```
 chq_create → chq_start (blocks via longjmp until quit signal) → chq_stop → chq_destroy
@@ -128,15 +132,14 @@ chq_create → chq_start (blocks via longjmp until quit signal) → chq_stop →
 
 ### Layers
 
-- **Host** (`C/apps/sdl3/SDLMain.c`): SDL3 window, event loop, `zxconfig_t`
-  callbacks wired to game
-- **ZX emulation facade** (`C/libraries/ZXSpectrum/Spectrum.*`): exposes
-  `in`/`out`/`draw`/`stamp`/`sleep` callbacks; game code never calls SDL
-  directly
+- **Host** (ZXGame `hosts/*`): window, event loop, audio and border; drives the
+  game through `chq_game_ops` (`C/libraries/ChaseHQ/Engine/GameOps.c`)
+- **ZX emulation facade** (ZXGame `src/ZXSpectrum/`, `ZXSpectrum/Spectrum.h`):
+  exposes `in`/`out`/`draw`/`stamp`/`sleep`/`logtime` callbacks; game code
+  never calls SDL directly
 - **Game** (`C/libraries/ChaseHQ/Engine/Main.c`): translation-oriented, heavily
-  commented with Z80 addresses (~1274 `$`-prefixed lines); a handful of
-  TODO/stub markers remain, mostly SFX gaps — title-screen code lives in
-  `Bank3.c`, not `Main.c`
+  commented with Z80 addresses — title-screen code lives in `Bank3.c` and the
+  128K end screen in `Bank7.c`, not `Main.c`
 - **State** (`C/libraries/ChaseHQ/Engine/State.h`): `struct chqstate` — the
   single source of mutable game state, fields ordered by original Z80 memory
   addresses
@@ -145,28 +148,31 @@ chq_create → chq_start (blocks via longjmp until quit signal) → chq_stop →
 
 ### Data flow
 
-- **Rendering**: game mutates `state->speccy->screen` → ZX facade tracks dirty
-  regions → `chq_draw_handler` in `SDLMain.c` calls `zxspectrum_claim_screen` →
-  SDL texture update
-- **Input**: SDL keys → `zxkeyset_t`/`zxkempston_t` → `chq_key_handler` →
+- **Rendering**: game mutates `state->speccy->screen` and reports dirty boxes
+  via `draw` → `zxh_draw_handler` in `SDLHost.c` records them → the main loop
+  calls `zxspectrum_claim_screen` → SDL texture update. Only reported boxes
+  are redrawn, so a write without a covering `draw` stays invisible
+- **Input**: SDL keys → `zxkeyset_t`/`zxkempston_t` → `zxh_key_handler` →
   Spectrum IN ports (`port_KEYBOARD_*`, `port_KEMPSTON_JOYSTICK`)
-- **Audio/border**: audio hooks (`play_regular_sfx_hook`,
-  `play_engine_sfx_hook`, `play_speech_hook`) are functional with
-  sample-accurate playback. Border colour handling is a TODO.
+- **Audio/border**: beeper and AY writes go through `out`, timestamped by
+  `logtime`; the hooks (`play_regular_sfx_hook`, `play_engine_sfx_hook`,
+  `play_speech_hook`) give sample-accurate playback. The host draws the border
+  from `port_BORDER_EAR_MIC` writes
 
 ### Stage status
 
 Six per-stage data structs exist (`stage1`–`stage6`), each with its own
 `.c`/`.h` pair in `C/libraries/ChaseHQ/Data/`. `Stages.c` maps them into the
-`stages[]` array: index 1 = `stage1`, 2 = `stage2`, 3 = `stage3`, 4 = `stage4`,
-5 = `stage5`, 6 = `stage6`, 7 = end-sequence reload (falls back to `stage5`).
+`stages[]` array, which `load_stage` indexes as `stages[wanted - 1]`: index 0 =
+`stage1` … 4 = `stage5`, then `stage6` (test builds only), then a final
+`stage5` entry for the end-sequence reload.
 Per-stage road layouts, objects, and sprites are present for all six stages.
 `stage6` is a port-added test level: it is compiled in and mapped only when the
 `CHQ_ENABLE_TEST_STAGE` CMake option is ON (default OFF).
 
 ## Coding Conventions
 
-- **Types**: use `u8`, `u16`, `s8`, `s16` from `C/include/C99/Types.h` in game
+- **Types**: use `u8`, `u16`, `s8`, `s16` from ZXGame's `C99/Types.h` in game
   and state code
 - **State**: never introduce globals; pass and mutate `chqstate_t *state`
   throughout
@@ -185,6 +191,9 @@ Per-stage road layouts, objects, and sprites are present for all six stages.
   omission, so this only shows up on GCC in CI
 - **Bitmap data**: write graphics bytes as `Pixels.h` pixel-art macros, never
   hex (see below)
+- **Code references in docs**: cite a function name plus an approximate line
+  delta from its first line, e.g. `draw_road_lanes_change()+260`, never a bare
+  `Main.c:NNNNN` line number — absolute line numbers go stale with every edit
 - **Formatting**: K&R style, 2-space indent, 80 columns, pointer aligned to name
   (`.clang-format`)
 - **C standard**: Target C89/C90. Avoid C99 constructs: no compound literals
@@ -194,7 +203,7 @@ Per-stage road layouts, objects, and sprites are present for all six stages.
 
 ### Pixel-art bitmap data (`Pixels.h`)
 
-`C/include/ZXSpectrum/Pixels.h` defines 256 macros, one per byte value, named
+ZXGame's `ZXSpectrum/Pixels.h` defines 256 macros, one per byte value, named
 after the bit pattern that byte draws: `X` for a set pixel, `_` for a clear one,
 always eight characters wide.
 
@@ -535,6 +544,6 @@ All tests pass.
   inside `ChaseHQ/Engine/Main.c`
 - When modifying `chqstate_t`, update initialisation in
   `ChaseHQ/Engine/Create.c` (`chq_initialise`)
-- When touching `libraries/ZXSpectrum/Spectrum.c` locking or dirty-rect code,
-  validate both correctness and host callback behaviour — it is cross-thread
-  glue
+- ZXGame's `src/ZXSpectrum/Spectrum.c` locking and dirty-rect code is
+  cross-thread glue in another repository: change it there, then bump the
+  `GIT_TAG` in `C/CMakeLists.txt`

@@ -19,7 +19,7 @@ bitmaps change size with distance.
 ## The idea: stack fixed and scaled bands
 
 Take the telegraph pole on stage 1 as a running example. It is built from five
-bands, stacked bottom to top on screen:
+bands (plus a terminator), stacked bottom to top on screen:
 
 ```
 STRETCHY_TYPE_FIXED   → bottom segment   (depthset selected by current depth)
@@ -39,9 +39,9 @@ scrolls past. Each individual bitmap is still only drawn once per frame, just at
 a different height — nothing is drawn pixel by pixel in a loop to fake the
 stretch.
 
-This is the pattern behind every stretchy object: a run of bands, some fixed,
-some scaled, stacked to build one composite sprite. We will now look at how that
-is represented in data, then how it is drawn.
+Every stretchy object follows this pattern: a run of bands, some fixed and some
+scaled, stacked into one composite sprite. Next we look at how that is
+represented in data, then how it is drawn.
 
 ## Data representation
 
@@ -65,9 +65,9 @@ tall the band should be drawn:
 
 ### `depthset_t` and `depthset_pair_t` — picking the right bitmap for the distance
 
-A band does not use one fixed bitmap either — the same telegraph-pole foot looks
-slightly different up close than it does far away, so each band carries a small
-table of bitmap variants, one per depth level:
+Even a `FIXED` band does not have just one bitmap. The telegraph-pole foot looks
+slightly different up close than far away, so each band carries a small table of
+bitmap variants, one per depth level:
 
 ```c
 typedef struct depthset {
@@ -160,9 +160,15 @@ call `SM_9244_callback`. Keeping these behind function pointers means the loop
 in `draw_stretchy_object_common()` does not need to know how a band is actually
 rendered — it just calls whichever callback the band's type selects.
 
-- **`SM_91CD_callback`** (fixed bands) leads to `plot_sprite()` or
-  `plot_sprite_flipped()`, which copy bitmap rows from source to back-buffer one
-  row at a time, working backwards through the buffer as they go. Masked bitmaps
+Both fields are set from the same argument on entry, so within one call they
+hold the same function: `draw_object_left_stretchy_entrypt()` when entered via
+`draw_stretchy_object_left()`, `draw_object_right_stretchy_entrypt()` via
+`draw_stretchy_object_right()`. What differs between the two band kinds is the
+depth, bitmap and height passed to it.
+
+- **`SM_91CD_callback`** (fixed bands) copies bitmap rows from source to
+  back-buffer one row at a time, working backwards through the buffer as it
+  goes. Masked bitmaps
   are combined with an AND mask; which of `data` or `shifted` is read is decided
   by `doc.shift_select`, based on the object's horizontal sub-byte position.
 
@@ -178,16 +184,19 @@ draw_stretchy_object_left()          [$916C]
 draw_stretchy_object_right()         [$9171]
    └─> draw_stretchy_object_common()  [$9174]
          ├─> SM_91CD_callback       (for STRETCHY_TYPE_FIXED entries)
-         │    └─> plot_sprite() / plot_masked_sprite()
-         │
          └─> SM_9244_callback       (for percentage-type entries)
-              └─> plot_sprite() [mode 2: column repeat]
+               = draw_object_left_stretchy_entrypt()
+                 or draw_object_right_stretchy_entrypt()
+                 └─> draw_object_{left,right}_width_entrypt()
+                       └─> draw_object_perspective_entrypt() /
+                           draw_object_clipped() (left only) /
+                           draw_object_common_flipped() (left only)
 ```
 
-The two pointers are self-modified fields in `chqstate_t` — on the Z80 this is
-code patching its own dispatch target rather than an indirect call through a
-stored pointer, which is why they carry the `SM_` prefix used throughout this
-codebase for self-modified addresses.
+The two pointers are self-modified fields in `chqstate_t`. On the Z80 the code
+patches its own dispatch target instead of calling through a stored pointer,
+which is why they carry the `SM_` prefix used throughout this codebase for
+self-modified addresses.
 
 ## Clipping
 
@@ -204,21 +213,20 @@ edge of its allotted screen space.
 
 ## Why build objects this way
 
-Building one composite sprite out of several small bitmaps rather than storing a
-full-size bitmap per depth level saves memory: five bands of around 32 bytes
-each is far cheaper than one 128-byte bitmap repeated for every depth level. The
-fixed bands give each object a recognisable shape at every distance, while the
-percentage bands carry the actual perspective effect. Depth selection is pushed
-down into the `depthset_pair_t` mapping, so the drawing loop itself never needs
-to know anything about how many depth variants a particular band has — it just
-looks the current depth up in the table.
+Five bands of around 32 bytes each are far cheaper than one 128-byte bitmap
+repeated for every depth level. The fixed bands keep the object recognisable at
+every distance, while the percentage bands carry the perspective effect. Depth
+selection lives in the `depthset_pair_t` mapping, so the drawing loop never
+needs to know how many depth variants a particular band has. It just looks the
+current depth up in the table.
 
 ## Relationship to road drawing
 
 The road surface uses a different technique for the same illusion: horizontal
 scanlines whose perspective scale is also driven by `persp_y_scale`, computed
-once per frame in `build_height_table` and `scroll_horizon`. Road drawing
-repeats pixel rows to simulate a receding surface; stretchy objects instead
+once per frame in `build_height_table` and `scroll_horizon`. Road drawing has
+no bitmap to scale: it fills each scanline afresh from per-row edge positions in
+the xpos tables, so the road narrows row by row; stretchy objects instead
 stack several distinct bitmap bands, each height calculated once at the start of
 the draw call and then held constant while its pixels are copied into the back
 buffer. Both techniques share the same perspective table and solve the same
