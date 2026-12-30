@@ -6,7 +6,7 @@
 #
 
 """
-Usage: extract.py <directory of CHASEHQ files> <output directory>
+Usage: extract.py <chasehq.zip> <output directory>
 
 This does in Python what the loader and the game's start-up code do on a real
 CPC, writing:
@@ -19,8 +19,12 @@ CPC, writing:
     loading-screen.bin   loading screen, shown at $C000
 """
 
+import hashlib
 import os
 import sys
+import zipfile
+
+DSK_SHA256 = "ef101f330931710c4e7d5375624e7bb238dfc46729b08a76d2e003a109481789"
 
 STAGE_ADDR = 0x59AB
 STAGE_SIZE = 0x2000
@@ -30,16 +34,52 @@ def word(mem, addr):
     return mem[addr] | mem[addr + 1] << 8
 
 
-def read_amsdos(path):
+def read_zip(path):
+    """Return the files on the disc image in the given zip."""
+    with zipfile.ZipFile(path) as z:
+        data = z.read("chasehq.dsk")
+    if hashlib.sha256(data).hexdigest() != DSK_SHA256:
+        raise SystemExit(f"{path}: not the expected disc image")
+    return read_dsk(data)
+
+
+def read_dsk(data):
+    """Return {name: contents} for the files on a DSK image of an AMSDOS disc."""
+    sectors = {}
+    pos = 0x100
+    extended = data[:8] == b"EXTENDED"
+    for t in range(data[0x30] * data[0x31]):
+        size = data[0x34 + t] << 8 if extended else word(data, 0x32)
+        if not size:
+            continue
+        p = pos + 0x100
+        for s in range(data[pos + 0x15]):
+            info = pos + 0x18 + s * 8
+            n = word(data, info + 6) if extended else 128 << data[info + 3]
+            sectors[data[pos + 0x10], data[info + 2] & 0x3F] = data[p : p + n]
+            p += n
+        pos += size
+    system = data[0x100 + 0x1A] & 0xC0 == 0x40  # system discs reserve two tracks
+    disc = b"".join(sectors[k] for k in sorted(sectors) if k[0] >= 2 * system)
+    extents = {}
+    for i in range(0, 2048, 32):
+        e = disc[i : i + 32]
+        if e[0] == 0:
+            name = bytes(c & 0x7F for c in e[1:12]).decode("ascii")
+            name = f"{name[:8].strip()}.{name[8:].strip()}".rstrip(".")
+            body = b"".join(disc[b * 1024 : b * 1024 + 1024] for b in e[16:] if b)
+            extents.setdefault(name, {})[e[12]] = body[: e[15] * 128]
+    return {n: b"".join(x[k] for k in sorted(x)) for n, x in extents.items()}
+
+
+def read_amsdos(name, data):
     """Return the load address and contents of an AMSDOS binary file."""
-    with open(path, "rb") as f:
-        data = f.read()
     if len(data) < 128 or sum(data[:67]) & 0xFFFF != word(data, 67):
-        raise SystemExit(f"{path}: bad AMSDOS header")
+        raise SystemExit(f"{name}: bad AMSDOS header")
     length = word(data, 24)
     body = data[128 : 128 + length]
     if len(body) != length:
-        raise SystemExit(f"{path}: truncated")
+        raise SystemExit(f"{name}: truncated")
     return word(data, 21), body
 
 
@@ -126,15 +166,15 @@ def unpack_crown_cruncher(mem, src, expected_end):
         raise SystemExit(f"unpack_crown_cruncher: ended at ${dst:04X}")
 
 
-def load(directory, name):
+def load(files, name):
     mem = bytearray(65536)
-    addr, body = read_amsdos(os.path.join(directory, name))
+    addr, body = read_amsdos(name, files[name])
     mem[addr : addr + len(body)] = body
     return mem, addr, len(body)
 
 
-def extract_stage(directory, n):
-    mem, addr, length = load(directory, f"CHASEHQ{n}.BIN")
+def extract_stage(files, n):
+    mem, addr, length = load(files, f"CHASEHQ{n}.BIN")
     end = STAGE_ADDR + STAGE_SIZE
     if n == 1:
         unpack_crown_cruncher(mem, addr, end)
@@ -143,8 +183,8 @@ def extract_stage(directory, n):
     return mem[STAGE_ADDR:end]
 
 
-def extract_main(directory, stage1):
-    packed, _, _ = load(directory, "CHASEHQ")
+def extract_main(files, stage1):
+    packed, _, _ = load(files, "CHASEHQ")
 
     # The loader ($8145..$8316).
     unpack(packed, 0x3A1A, 0x4663, 0x0300, 0x59AB)
@@ -188,16 +228,17 @@ def extract_main(directory, stage1):
     return mem
 
 
-def main(directory, outdir):
-    out = {f"stage-{n}.bin": extract_stage(directory, n) for n in range(1, 6)}
-    out["end-screen.bin"] = extract_stage(directory, 6)
-    out["main.bin"] = extract_main(directory, out["stage-1.bin"])
+def main(path, outdir):
+    files = read_zip(path)
+    out = {f"stage-{n}.bin": extract_stage(files, n) for n in range(1, 6)}
+    out["end-screen.bin"] = extract_stage(files, 6)
+    out["main.bin"] = extract_main(files, out["stage-1.bin"])
 
-    mem, addr, length = load(directory, "CHASEHQ7.BIN")
+    mem, addr, length = load(files, "CHASEHQ7.BIN")
     unpack(mem, addr, length, 0x4000, 0x8000)
     out["speech.bin"] = mem[0x4000:0x8000]
 
-    mem, _, _ = load(directory, "CHASEHQ")
+    mem, _, _ = load(files, "CHASEHQ")
     unpack(mem, 0x208D, 0x198D, 0xC000, 0x10000)
     out["loading-screen.bin"] = mem[0xC000:]
 

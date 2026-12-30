@@ -3,13 +3,12 @@
 A [SkoolKit](https://skoolkit.ca/) disassembly of the Amstrad CPC version of
 Chase H.Q., laid out like the ZX Spectrum one in `../Speccy`.
 
-`make all` extracts the game from the disc files in `Chase-HQ_Amstrad-CPC_EN`,
-builds the skool files, checks that they reassemble to the original bytes, then
-builds the HTML and assembly listings in `build`. `make` lists the other
-targets. SkoolKit's tools must be on the `PATH`.
+The current output is [available here](https://dpt.github.io/ChaseHQ/cpc/).
 
-The disc files (`CHASEHQ` and `CHASEHQ1.BIN` to `CHASEHQ7.BIN`) are not in the
-repository. Put your own copy in that directory or set `DISC` to where it is.
+`make all` fetches the game's disc image from the NVG CPC archive, builds the
+skool files, checks that they reassemble to the original bytes, then builds the
+HTML and assembly listings in `build`. `make` lists the other targets.
+SkoolKit's tools must be on the `PATH`.
 
 | Control file                   | Covers                              | Address      |
 | ------------------------------ | ----------------------------------- | ------------ |

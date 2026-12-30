@@ -10,7 +10,7 @@ CodeFiles={address:04X}.html
 Game=Chase H.Q. (Amstrad CPC)
 StyleSheet=chase-hq.css
 Release=The incomplete Chase H.Q. Amstrad CPC disassembly
-Copyright=&copy; 1988 Taito Corporation &copy; 1989 Ocean Software Ltd. (Chase H.Q.) &copy; 2026 David Thomas (this disassembly)
+Copyright=&copy; 1988 Taito Corporation &copy; 1989 Ocean Software Ltd. (Chase H.Q.) &copy; 2026 David Thomas (this disassembly)<br /><a href="https://dpt.github.io/ChaseHQ/">All Chase H.Q. disassemblies</a>
 
 [PageHeaders]
 GameIndex=The incomplete<>disassembly

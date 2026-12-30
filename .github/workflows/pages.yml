@@ -3,7 +3,9 @@ on:
     branches: develop
     paths:
       - 'C/**'
+      - 'CPC/**'
       - 'Speccy/**'
+      - 'site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -25,9 +27,13 @@ jobs:
     - name: Install SkoolKit
       run: pip install 'skoolkit>=9.0'
 
-    - name: Build the disassembly docs
+    - name: Build the Spectrum disassembly docs
       working-directory: Speccy
       run: make disasm
+
+    - name: Build the CPC disassembly docs
+      working-directory: CPC
+      run: make check disasm
 
     # ponytail: CMakeLists requires cmake >= 4.1; ubuntu-latest ships 3.x.
     - name: Install CMake
@@ -45,8 +51,9 @@ jobs:
 
     - name: Assemble site
       run: |
-        mkdir -p site/play
-        cp -r Speccy/build/ChaseHQ/. site/
+        mkdir site/play
+        cp -r Speccy/build/ChaseHQ site/speccy
+        cp -r CPC/build/ChaseHQ-CPC site/cpc
         cp C/build/ChaseHQ.html site/play/index.html
         cp C/build/ChaseHQ.js C/build/ChaseHQ.wasm C/build/coi-serviceworker.js site/play/
 

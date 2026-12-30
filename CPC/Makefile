@@ -5,7 +5,8 @@ GAME=ChaseHQ-CPC
 BUILD?=build
 OPTIONS=--hex
 PYTHON?=python3
-DISC?=Chase-HQ_Amstrad-CPC_EN
+URL=https://ftp.nvg.ntnu.no/pub/cpc/games/arcade/chasehq.zip
+ZIP=$(BUILD)/chasehq.zip
 
 STAGES=stage-2 stage-3 stage-4 stage-5
 OVERLAYS=$(STAGES) end-screen speech
@@ -26,7 +27,7 @@ usage:
 	@echo "Supported targets:"
 	@echo "  usage\t\tShow this help"
 	@echo "  all\t\tBuild everything and check it"
-	@echo "  pristine\tExtract the memory images from the game's disc files"
+	@echo "  pristine\tFetch the game's disc image and extract the memory images from it"
 	@echo "  skool\t\tBuild the skool files from the control files and images"
 	@echo "  disasm\tBuild the HTML disassembly"
 	@echo "  asm\t\tBuild the assembly listings"
@@ -37,7 +38,6 @@ usage:
 	@echo ""
 	@echo "Environment variables:"
 	@echo "  BUILD\t\tdirectory in which to build (default: build)"
-	@echo "  DISC\t\tdirectory holding the game's disc files"
 
 .PHONY: all
 all: check disasm asm
@@ -45,9 +45,12 @@ all: check disasm asm
 .PHONY: pristine
 pristine: $(BUILD)/.extracted
 
-$(BUILD)/.extracted: scripts/extract.py
+$(ZIP):
 	mkdir -p $(BUILD)
-	$(PYTHON) scripts/extract.py $(DISC) $(BUILD)
+	curl -fL --retry 3 -o $@.tmp $(URL) && mv $@.tmp $@
+
+$(BUILD)/.extracted: scripts/extract.py $(ZIP)
+	$(PYTHON) scripts/extract.py $(ZIP) $(BUILD)
 	touch $@
 
 # As for the Spectrum version the skool files are the ones to edit. They are

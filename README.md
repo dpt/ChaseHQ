@@ -18,8 +18,14 @@ disassembly. Just the 128K version is covered, with a control/skool file for
 each paged bank.
 
 The current disassembly output is
-[available here](https://dpt.github.io/ChaseHQ/). POKEs for infinite credits,
+[available here](https://dpt.github.io/ChaseHQ/speccy/). POKEs for infinite credits,
 time, turbos and more are listed in that README too.
+
+## [`CPC/`](CPC/README.md) — the Amstrad CPC disassembly
+
+The same treatment for the Amstrad CPC version. It is less complete: the code
+and data are split up and labelled but many instructions have no comments yet.
+The current output is [available here](https://dpt.github.io/ChaseHQ/cpc/).
 
 ## [`C/`](C/README.md) — the rebuild
 
