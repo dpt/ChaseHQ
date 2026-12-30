@@ -1134,8 +1134,6 @@ B $6B7A,20,2 Ten (depth, offset) pairs, nearest to furthest
 @ $6B8E label=tower_block_depths_3
 W $6B8E,2,2 Address of the level of detail table
 B $6B90,20,2 Ten (depth, offset) pairs, nearest to furthest
-N $6B9F Bitmap: Tower block LOD 11 (32x5)
-B $6B9F,80,16 Bitmap data
 @ $6BA4 label=tower_block_lods
 N $6BA4 Tower block LOD 1
 B $6BA4,1,1 Width (bytes)
@@ -1187,7 +1185,7 @@ B $6BD1,1,1 Width (bytes)
 B $6BD2,1,1 Flags
 B $6BD3,1,1 Height (pixels)
 W $6BD4,2,2 Bitmap
-N $6BD6 Tower block LOD 11
+N $6BD6 Tower block LOD 11. Its 32x5 bitmap would occupy $6B9F to $6BEE, which is the end of the depth set at #R$6B8E and all of this table. No separate bitmap data exists for it.
 B $6BD6,1,1 Width (bytes)
 B $6BD7,1,1 Flags
 B $6BD8,1,1 Height (pixels)
